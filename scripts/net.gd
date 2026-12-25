@@ -13,7 +13,7 @@ signal failed(why: String)
 signal lost(why: String)
 signal packet(kind: int, body: StreamPeerBuffer)
 
-const VERSION := 1                 # raise it when old and new games can't play together
+const VERSION := 2                 # raise it when old and new games can't play together
 const BROKERS := ["broker.emqx.io", "broker.hivemq.com"]
 const STUN := [["stun.cloudflare.com", 3478], ["stun.l.google.com", 19302]]   # they tell us our public address
 const COOKIE := 0x2112A442

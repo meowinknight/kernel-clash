@@ -20,7 +20,7 @@ static func begin(d: Duel, f: Fighter, m: Dictionary) -> void:
 			for i in 3:
 				var text: String = ["hi", "wb", "omg", "sup", "nope", ":)"][d.rng.randi() % 6]
 				d.add_thing("homing", Fx.bubble(text, f.info.color), {"owner": f, "move": m, "pos": f.pos + Vector2(f.facing * 0.4, 1.1),
-					"vel": Vector2(f.facing * 6.0, 0).rotated((i - 1) * 1.0), "life": 150 + i * 10})
+					"vel": Exact.turned(Vector2(f.facing * 6.0, 0), (i - 1) * 1.0), "life": 150 + i * 10})
 			d.sound.emit("throw")
 		"stroke":
 			var old := mine(d, f, "stroke")
@@ -29,7 +29,7 @@ static func begin(d: Duel, f: Fighter, m: Dictionary) -> void:
 			var points := []
 			var from := f.pos + Vector2(0, 0.95)
 			for i in 11:
-				points.append(from + f.aim * (0.4 + i * 0.22) + f.aim.orthogonal() * sin(i * 0.31) * 0.22)
+				points.append(from + f.aim * (0.4 + i * 0.22) + f.aim.orthogonal() * Exact.sine(i * 0.31) * 0.22)
 			var node := MeshInstance3D.new()
 			var color := Color.from_hsv(d.rng.randf(), 0.7, 1.0)
 			d.add_thing("stroke", node, {"owner": f, "move": m, "pos": points[5], "points": points, "color": color, "life": 110, "done": false})
@@ -78,8 +78,8 @@ static func step(d: Duel, t: Dictionary, foe: Fighter) -> void:
 	match t.kind:
 		"ping", "homing":
 			if t.kind == "homing":
-				var want: float = snappedf(t.vel.angle_to(foe.pos + Vector2(0, 0.9) - t.pos), 0.001)   # rounded: the last digits can differ between computers
-				t.vel = t.vel.rotated(clampf(want, -0.05, 0.05))
+				var want: float = angle_difference(Exact.angle(t.vel), Exact.angle(foe.pos + Vector2(0, 0.9) - t.pos))
+				t.vel = Exact.turned(t.vel, clampf(want, -0.05, 0.05))
 				var swat := foe.hitbox()
 				if swat.has_area() and swat.intersects(Rect2(t.pos - Vector2(0.25, 0.25), Vector2(0.5, 0.5))):   # can be hit away
 					t.life = 0

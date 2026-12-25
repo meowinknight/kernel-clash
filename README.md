@@ -32,8 +32,9 @@ Built with **Godot 4.8** and models from [SuperTuxKart](https://supertuxkart.net
 
 ## Getting started
 
-**Just want to play?** Download the Linux build from the
-[releases page](https://github.com/meowinknight/kernel-clash/releases/latest), unpack it and run `kernel-clash.x86_64`.
+**Just want to play?** Download the Linux or Windows build from the
+[releases page](https://github.com/meowinknight/kernel-clash/releases/latest), unpack it and run `kernel-clash.x86_64`
+or `kernel-clash.exe`. Both can play each other online.
 It needs a 64-bit PC with a graphics card that supports Vulkan. Godot is not needed.
 
 To run it from the source instead, you need **Godot 4.8** (the standard build, not .NET). Every asset the game uses is in this repository.
@@ -48,17 +49,19 @@ ln -s /path/to/Godot_v4.8-stable_linux.x86_64 godot   # the scripts in tools/ ex
 
 `./godot -e` opens the project in the editor. The link is ignored by git.
 
-### Making a standalone build
+### Making standalone builds
 
-`tools/build.sh` makes a Linux build:
+`tools/build.sh` makes a Linux and a Windows build:
 
 | File | What it is |
 |---|---|
 | `build/kernel-clash/kernel-clash.x86_64` | The game in one file |
 | `build/kernel-clash-linux.tar.gz` | The same with credits and licenses, for sharing |
+| `build/kernel-clash-windows/kernel-clash.exe` | The game for Windows |
+| `build/kernel-clash-windows.zip` | The same with credits and licenses, for sharing |
 
-It needs Godot's export templates once: in the editor, *Editor > Manage Export Templates > Download*. Only Linux
-is set up; other systems need their own preset in `export_presets.cfg`.
+It needs Godot's export templates once: in the editor, *Editor > Manage Export Templates > Download*. Linux and
+Windows are set up; other systems need their own preset in `export_presets.cfg`.
 
 ## Controls
 
@@ -356,6 +359,7 @@ Controls ──> command dictionaries ──> Duel.tick()
 | `scripts/online.gd` | Online play: lobby screens, starting matches, rematches |
 | `scripts/net.gd`, `mqtt.gd` | The lobby list, and the direct connection between two players |
 | `scripts/lockstep.gd` | Keeps both games the same by exchanging inputs |
+| `scripts/exact.gd` | Sine and the like, with the same result on every system |
 | `scripts/arena.gd` | The base map: floors, and every question about the ground |
 | `scripts/maps.gd` | The list of maps |
 | `scripts/emerge.gd`, `panic.gd`, `merge.gd`, `depends.gd`, `saver.gd`, `pipeline.gd` | The maps |
@@ -371,7 +375,8 @@ Controls ──> command dictionaries ──> Duel.tick()
 Some details worth knowing:
 
 - **Randomness.** Anything that affects a fight must use the `rng` of the duel, the map or the fighter, and nothing that is
-  only for show may use those. Otherwise two online games drift apart.
+  only for show may use those. Otherwise two online games drift apart. For the same reason, use `Exact` instead of
+  `sin`, `cos`, `pow`, `rotated` or `angle` there.
 - **Poses.** A pose is a set of directions, such as "right upper arm forward". `rig.gd` turns bones that way and
   blends from one pose to the next. That's how ten unrelated skeletons share all their moves.
 - **Moves** are dictionaries: `startup`, `active`, `recovery`, `damage`, `stun`, `push` and a hit `box`. Extra keys
@@ -430,7 +435,7 @@ them again.
 |---|---|
 | `tools/test.sh` | All checks, in parallel: the rules, the real app with every map and the arcade ladder, and every fighter against every other, played by the CPU |
 | `tools/wins.py FILE` | Adds up the CPU wins from saved output of `test.sh`, for balancing |
-| `tools/build.sh` | Makes the Linux build |
+| `tools/build.sh` | Makes the Linux and Windows builds |
 | `./godot res://tools/shots.tscn -- FOLDER skills` | Takes screenshots. Also `menus`, `moves`, `ults`, `new`, `maps`, `parry`, `art` and more |
 | `./godot res://tools/perf.tscn -- Portage` | Measures the frame rate on a map |
 | `tools/spm2glb.py` | Converts SuperTuxKart models to `.glb` |
@@ -439,7 +444,7 @@ them again.
 ## Known gaps
 
 - Balance is a first guess, based mostly on the CPU playing itself.
-- Only Linux builds are set up.
+- The Windows build was only tried with Proton, and it is not signed.
 - Only the Portage explosion has a sound.
 - Online play has no rollback, so distance is felt as input delay, and no relay for networks that block direct
   connections.

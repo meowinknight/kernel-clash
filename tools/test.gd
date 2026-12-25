@@ -888,6 +888,7 @@ func matchups(shard: int, shards: int) -> void:
 func sync(shard: int, shards: int) -> void:
 	var dice := RandomNumberGenerator.new()
 	dice.seed = 11 + shard
+	var print_of := 0
 	for n in Roster.ORDER.size() * 2:
 		if n % shards != shard:
 			continue
@@ -938,8 +939,10 @@ func sync(shard: int, shards: int) -> void:
 		var what := "%s against %s on %s" % [ids[0], ids[1], map]
 		check("sync: %s stays the same for %d frames" % [what, played], played > 90 and games[0].phase == "over" and sums[0] == sums[1] and not steps[0].split and not steps[1].split)
 		check("sync: %s waits little (%d frames, delay %d and %d)" % [what, now - played, steps[0].delay, steps[1].delay], now - played < 60 + played * 0.1)
+		print_of = hash([print_of, sums[0]])
 		for g in games:
 			g.free()
+	print("     fingerprint: %x (must be the same on every system)" % print_of)
 
 # Two whole apps in one process, connected through the real sockets but without the brokers.
 func online() -> void:
@@ -948,6 +951,15 @@ func online() -> void:
 		var back := Lockstep.unpack(Lockstep.pack(cmd))
 		var same: bool = absf(back.x - cmd.get("x", 0.0)) < 0.01 and absf(back.y - cmd.get("y", 0.0)) < 0.01 and back.aim.distance_to(cmd.get("aim", Vector2.ZERO)) < 0.01
 		check("online: an input survives packing %s" % [cmd], same and Lockstep.BUTTONS.all(func(k): return back[k] == cmd.get(k, false)))
+	var off := 0.0
+	for i in 2000:
+		var x := (i - 1000) * 0.0137
+		var v := Vector2(sin(i * 1.7), cos(i * 2.3)) * (0.1 + i % 7)
+		off = maxf(off, maxf(absf(Exact.sine(x) - sin(x)), absf(Exact.cosine(x) - cos(x))))
+		off = maxf(off, absf(angle_difference(Exact.angle(v), atan2(v.y, v.x))))
+	for v in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN, Vector2(-1, 1), Vector2(1, -1)]:
+		off = maxf(off, absf(angle_difference(Exact.angle(v), v.angle())) - 1e-6)
+	check("online: own maths agree with the built-in ones (off by %.12f)" % off, off < 1e-9)
 	var bad := Lockstep.new(0, 3)
 	bad.note(0)
 	bad.compare(30, 0, 1)
@@ -968,7 +980,7 @@ func online() -> void:
 	var m := Mqtt.new("nowhere")
 	m.addresses = ["127.0.0.1", "127.0.0.1"]   # nobody listens there
 	m.knock()
-	for i in 200:
+	for i in 8000:   # Windows takes its time to say that nobody is there
 		if m.state != "wait":
 			m.poll()
 			OS.delay_msec(1)

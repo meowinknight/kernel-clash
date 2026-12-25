@@ -534,7 +534,7 @@ func take(m: Dictionary, dir: int) -> String:
 		enter("blockstun")
 		return "block"
 	# Later hits of a combo do less, so nothing goes on forever.
-	hp = maxi(hp - maxi(1, roundi(m.damage * pow(0.85, combo) * info.get("frail", 1.0))), 0)
+	hp = maxi(hp - maxi(1, roundi(m.damage * Exact.power(0.85, combo) * info.get("frail", 1.0))), 0)
 	combo += 1
 	buffered = ""   # an evade has to be pressed after the hit
 	if root > 0 and hp > 0:   # sudo: hurt, but not moved

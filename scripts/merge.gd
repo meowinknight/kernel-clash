@@ -80,7 +80,7 @@ func tick(duel) -> void:
 			if frame >= WARN:
 				go("close")
 		"close":
-			spread(1.0 - pow(frame / float(CLOSE), 2.0), duel)
+			spread(1.0 - Exact.power(frame / float(CLOSE), 2), duel)
 			if frame >= CLOSE:
 				meet(duel)
 				go("together")

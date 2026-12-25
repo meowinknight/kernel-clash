@@ -186,7 +186,7 @@ class Tty3 extends Mash:
 			f.vel = Vector2.ZERO
 			f.depth = DEPTH * (1.0 - back)
 			f.pos.x = lerpf(at.x, spot.x, back)
-			f.pos.y = lerpf(at.y, spot.y, back) + sin(back * PI) * 0.8
+			f.pos.y = lerpf(at.y, spot.y, back) + Exact.sine(back * PI) * 0.8
 			if away == BOOT_TIME + JUMP:
 				come_out()
 				return
@@ -339,8 +339,8 @@ class Cut extends Base:
 	func run(cmd: Dictionary) -> void:
 		var aim: Vector2 = cmd.get("aim", Vector2.ZERO)
 		if aim.length() > 0.3:
-			angle = rotate_toward(angle, snappedf(aim.angle(), 0.001), 0.14)   # rounded: the last digits can differ between computers
-		at += Vector2.from_angle(angle) * SPEED * Fighter.DT
+			angle = rotate_toward(angle, Exact.angle(aim), 0.14)
+		at += Vector2(Exact.cosine(angle), Exact.sine(angle)) * SPEED * Fighter.DT
 		at = at.clamp(Vector2(-9, 0.1), Vector2(9, 6))
 		points.append(at)
 		Fx.stroke(node, points, 0.45, f.info.color)
@@ -423,7 +423,7 @@ class Unread extends Base:
 		for i in 8:
 			var angle := PI * (0.08 + 0.84 * i / 7.0)
 			var text: String = TEXTS[f.rng.randi() % TEXTS.size()]
-			d.add_thing("message", Fx.bubble(text, f.info.color), {"owner": f, "pos": foe.pos + Vector2(cos(angle) * 3.2, 1.0 + sin(angle) * 2.6), "vel": Vector2.ZERO,
+			d.add_thing("message", Fx.bubble(text, f.info.color), {"owner": f, "pos": foe.pos + Vector2(Exact.cosine(angle) * 3.2, 1.0 + Exact.sine(angle) * 2.6), "vel": Vector2.ZERO,
 				"move": MESSAGE_HIT, "delay": 40 + ((i * 3) % 8) * 13, "life": 260})
 		d.sound.emit("bell")
 		finish(20)
