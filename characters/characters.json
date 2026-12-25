@@ -1,0 +1,699 @@
+{
+ "tux": {
+  "source": "tux",
+  "keep": [
+   "tux_body.png"
+  ],
+  "body": "Body",
+  "head": "Head",
+  "arm_l": [
+   [
+    "Arm1.L",
+    "Arm2.L",
+    0
+   ],
+   [
+    "Arm2.L",
+    "Arm3.L",
+    0
+   ],
+   [
+    "Arm3.L",
+    "Hand.L",
+    1
+   ]
+  ],
+  "arm_r": [
+   [
+    "Arm1.R",
+    "Arm2.R",
+    0
+   ],
+   [
+    "Arm2.R",
+    "Arm3.R",
+    0
+   ],
+   [
+    "Arm3.R",
+    "Hand.R",
+    1
+   ]
+  ],
+  "leg_l": [
+   [
+    "Leg.L",
+    "Feet.L",
+    1
+   ],
+   [
+    "Feet.L",
+    "Feet.L.tip",
+    2
+   ]
+  ],
+  "leg_r": [
+   [
+    "Leg.R",
+    "Feet.R",
+    1
+   ],
+   [
+    "Feet.R",
+    "Feet.R.tip",
+    2
+   ]
+  ],
+  "tips": [
+   "Feet.L",
+   "Feet.R"
+  ],
+  "sway": []
+ },
+ "gnu": {
+  "source": "gnu",
+  "keep": [],
+  "body": "root",
+  "head": "Neck",
+  "arm_l": [
+   [
+    "Upperarm.L.001",
+    "Forearm.L.001",
+    0
+   ],
+   [
+    "Forearm.L.001",
+    "Hand.L.001",
+    1
+   ]
+  ],
+  "arm_r": [
+   [
+    "Upperarm.R.001",
+    "Forearm.R.001",
+    0
+   ],
+   [
+    "Forearm.R.001",
+    "Hand.R.001",
+    1
+   ]
+  ],
+  "leg_l": [],
+  "leg_r": [],
+  "tips": [],
+  "sway": []
+ },
+ "konqi": {
+  "source": "konqi",
+  "keep": [
+   "Konqi_dif.png",
+   "konqi-eye-iris.png",
+   "konqi_scarf_dif.png"
+  ],
+  "body": "DEF-HIPS",
+  "head": "DEF-HEAD",
+  "arm_l": [
+   [
+    "DEF-ARM.L",
+    "DEF-FOREARM01.L",
+    0
+   ],
+   [
+    "DEF-FOREARM01.L",
+    "DEF-HAND.L",
+    1
+   ]
+  ],
+  "arm_r": [
+   [
+    "DEF-ARM.R",
+    "DEF-FOREARM01.R",
+    0
+   ],
+   [
+    "DEF-FOREARM01.R",
+    "DEF-HAND.R",
+    1
+   ]
+  ],
+  "leg_l": [
+   [
+    "DEF-THIGH.L",
+    "DEF-SHIN.L",
+    0
+   ],
+   [
+    "DEF-SHIN.L",
+    "DEF-FOOT.L",
+    1
+   ],
+   [
+    "DEF-FOOT.L",
+    "DEF-FOOT.L.tip",
+    2
+   ]
+  ],
+  "leg_r": [
+   [
+    "DEF-THIGH.R",
+    "DEF-SHIN.R",
+    0
+   ],
+   [
+    "DEF-SHIN.R",
+    "DEF-FOOT.R",
+    1
+   ],
+   [
+    "DEF-FOOT.R",
+    "DEF-FOOT.R.tip",
+    2
+   ]
+  ],
+  "parents": {
+   "DEF-ARM.L": "DEF-SPINE",
+   "DEF-FOREARM01.L": "DEF-ARM.L",
+   "DEF-HAND.L": "DEF-FOREARM01.L",
+   "DEF-THIGH.L": "DEF-HIPS",
+   "DEF-SHIN.L": "DEF-THIGH.L",
+   "DEF-FOOT.L": "DEF-SHIN.L",
+   "DEF-MOUTH.L": "DEF-HEAD",
+   "DEF-EYELID.L": "DEF-HEAD",
+   "DEF-EYE.L": "DEF-HEAD",
+   "DEF-SCARF01-L": "DEF-SPINE",
+   "DEF-SCARF02-L": "DEF-SCARF01-L",
+   "DEF-FINGER01.L": "DEF-HAND.L",
+   "DEF-FINGER02.L": "DEF-FINGER01.L",
+   "DEF-THUMB01.L": "DEF-HAND.L",
+   "DEF-THUMB02.L": "DEF-THUMB01.L",
+   "DEF-INDEX01.L": "DEF-HAND.L",
+   "DEF-INDEX02.L": "DEF-INDEX01.L",
+   "DEF-ARM.R": "DEF-SPINE",
+   "DEF-FOREARM01.R": "DEF-ARM.R",
+   "DEF-HAND.R": "DEF-FOREARM01.R",
+   "DEF-THIGH.R": "DEF-HIPS",
+   "DEF-SHIN.R": "DEF-THIGH.R",
+   "DEF-FOOT.R": "DEF-SHIN.R",
+   "DEF-MOUTH.R": "DEF-HEAD",
+   "DEF-EYELID.R": "DEF-HEAD",
+   "DEF-EYE.R": "DEF-HEAD",
+   "DEF-SCARF01-R": "DEF-SPINE",
+   "DEF-SCARF02-R": "DEF-SCARF01-R",
+   "DEF-FINGER01.R": "DEF-HAND.R",
+   "DEF-FINGER02.R": "DEF-FINGER01.R",
+   "DEF-THUMB01.R": "DEF-HAND.R",
+   "DEF-THUMB02.R": "DEF-THUMB01.R",
+   "DEF-INDEX01.R": "DEF-HAND.R",
+   "DEF-INDEX02.R": "DEF-INDEX01.R",
+   "DEF-SPINE": "DEF-HIPS",
+   "DEF-NECK": "DEF-SPINE",
+   "DEF-HEAD": "DEF-NECK",
+   "DEF-JAW": "DEF-HEAD",
+   "DEF-MOUTH-BOTTOM": "DEF-JAW",
+   "DEF-MOUTH-TOP": "DEF-HEAD",
+   "DEF-TAIL01": "DEF-HIPS",
+   "DEF-TAIL02": "DEF-TAIL01",
+   "DEF-TAIL03": "DEF-TAIL02"
+  },
+  "tips": [
+   "DEF-FOOT.L",
+   "DEF-FOOT.R"
+  ],
+  "sway": [
+   "DEF-TAIL01",
+   "DEF-TAIL02",
+   "DEF-TAIL03"
+  ]
+ },
+ "kiki": {
+  "source": "kiki",
+  "keep": [
+   "Cloth_Kiki01.png",
+   "Eyes2.png",
+   "Kiki_body.png",
+   "kiki_hair_dif.png"
+  ],
+  "body": "Pelvis",
+  "head": "Head",
+  "arm_l": [
+   [
+    "Upper_Arm.L",
+    "Forearm.L",
+    0
+   ],
+   [
+    "Forearm.L",
+    "Hand.L",
+    1
+   ]
+  ],
+  "arm_r": [
+   [
+    "Upper_Arm.R",
+    "Forearm.R",
+    0
+   ],
+   [
+    "Forearm.R",
+    "Hand.R",
+    1
+   ]
+  ],
+  "leg_l": [
+   [
+    "Thigh.L",
+    "Shin.L",
+    0
+   ],
+   [
+    "Shin.L",
+    "Shin.L.tip",
+    1
+   ]
+  ],
+  "leg_r": [
+   [
+    "Thigh.R",
+    "Shin.R",
+    0
+   ],
+   [
+    "Shin.R",
+    "Shin.R.tip",
+    1
+   ]
+  ],
+  "tips": [
+   "Shin.L",
+   "Shin.R"
+  ],
+  "sway": []
+ },
+ "suzanne": {
+  "source": "suzanne",
+  "keep": [
+   "stktex_monkey_a.png"
+  ],
+  "body": "Body",
+  "head": "Head",
+  "arm_l": [
+   [
+    "UpperArm.L",
+    "LowerArm.L",
+    0
+   ],
+   [
+    "LowerArm.L",
+    "Bone.005",
+    1
+   ]
+  ],
+  "arm_r": [
+   [
+    "UpperArm.R",
+    "LowerArm.R",
+    0
+   ],
+   [
+    "LowerArm.R",
+    "Bone.009",
+    1
+   ]
+  ],
+  "leg_l": [
+   [
+    "UpperLeg.L",
+    "LowerLeg.L",
+    0
+   ],
+   [
+    "LowerLeg.L",
+    "Foot.L",
+    1
+   ],
+   [
+    "Foot.L",
+    "Foot.L.tip",
+    2
+   ]
+  ],
+  "leg_r": [
+   [
+    "UpperLeg.R",
+    "LowerLeg.R",
+    0
+   ],
+   [
+    "LowerLeg.R",
+    "Foot.R",
+    1
+   ],
+   [
+    "Foot.R",
+    "Foot.R.tip",
+    2
+   ]
+  ],
+  "tips": [
+   "Foot.L",
+   "Foot.R"
+  ],
+  "sway": []
+ },
+ "wilber": {
+  "source": "wilber",
+  "keep": [
+   "wilber_diffuse_2.png"
+  ],
+  "body": "Body",
+  "head": "Head",
+  "arm_l": [
+   [
+    "Bras-L",
+    "Bras-L.001",
+    0
+   ],
+   [
+    "Bras-L.001",
+    "Hand-L",
+    1
+   ]
+  ],
+  "arm_r": [
+   [
+    "Bras-R",
+    "Bras-R.001",
+    0
+   ],
+   [
+    "Bras-R.001",
+    "Hand-R",
+    1
+   ]
+  ],
+  "leg_l": [
+   [
+    "Jambe-L",
+    "Jambe-L.001",
+    0
+   ],
+   [
+    "Jambe-L.001",
+    "Pied-L",
+    1
+   ],
+   [
+    "Pied-L",
+    "Pied-L.tip",
+    2
+   ]
+  ],
+  "leg_r": [
+   [
+    "Jambe-R",
+    "Jambe-R.001",
+    0
+   ],
+   [
+    "Jambe-R.001",
+    "Pied-R",
+    1
+   ],
+   [
+    "Pied-R",
+    "Pied-R.tip",
+    2
+   ]
+  ],
+  "drop_bones": [
+   "Kart",
+   "Volant",
+   "Bucket",
+   "Bucket's_handle"
+  ],
+  "tips": [
+   "Pied-L",
+   "Pied-R"
+  ],
+  "sway": []
+ },
+ "xue": {
+  "source": "xue",
+  "keep": [
+   "mouse_texture.png"
+  ],
+  "body": "spine.001",
+  "head": "head",
+  "arm_l": [
+   [
+    "frontleg.upper.L",
+    "frontleg.lower.L",
+    0
+   ],
+   [
+    "frontleg.lower.L",
+    "frontleg.lower.L.tip",
+    1
+   ]
+  ],
+  "arm_r": [
+   [
+    "frontleg.upper.R",
+    "frontleg.lower.R",
+    0
+   ],
+   [
+    "frontleg.lower.R",
+    "frontleg.lower.R.tip",
+    1
+   ]
+  ],
+  "leg_l": [
+   [
+    "hindleg.upper.L",
+    "hindleg.lower.L",
+    0
+   ],
+   [
+    "hindleg.lower.L",
+    "hindleg.lower.L.tip",
+    1
+   ]
+  ],
+  "leg_r": [
+   [
+    "hindleg.upper.R",
+    "hindleg.lower.R",
+    0
+   ],
+   [
+    "hindleg.lower.R",
+    "hindleg.lower.R.tip",
+    1
+   ]
+  ],
+  "tips": [
+   "frontleg.lower.L",
+   "frontleg.lower.R",
+   "hindleg.lower.L",
+   "hindleg.lower.R"
+  ],
+  "sway": [
+   "tail.4",
+   "tail.3",
+   "tail.2",
+   "tail.1"
+  ]
+ },
+ "puffy": {
+  "source": "puffy",
+  "keep": [
+   "puffy.png"
+  ],
+  "body": "Body.001",
+  "head": "Queue",
+  "arm_l": [
+   [
+    "Nageoire-L",
+    "Nageoire-L.tip",
+    1
+   ]
+  ],
+  "arm_r": [
+   [
+    "Nageoire-R",
+    "Nageoire-R.tip",
+    1
+   ]
+  ],
+  "leg_l": [],
+  "leg_r": [],
+  "drop_bones": [
+   "Kart",
+   "Pad-L",
+   "Pad-R"
+  ],
+  "tips": [
+   "Nageoire-L",
+   "Nageoire-R"
+  ],
+  "sway": [],
+  "all_face": true
+ },
+ "emule": {
+  "source": "emule",
+  "keep": [
+   "Emule_dif.png",
+   "Emule_eyes.png"
+  ],
+  "body": "Spine",
+  "head": "Head",
+  "arm_l": [
+   [
+    "Upper_Arm.L",
+    "Forearm.L",
+    0
+   ],
+   [
+    "Forearm.L",
+    "Hand.L",
+    1
+   ]
+  ],
+  "arm_r": [
+   [
+    "Upper_Arm.R",
+    "Forearm.R",
+    0
+   ],
+   [
+    "Forearm.R",
+    "Hand.R",
+    1
+   ]
+  ],
+  "leg_l": [
+   [
+    "Thigh.L",
+    "Shin.L",
+    0
+   ],
+   [
+    "Shin.L",
+    "Foot.L",
+    1
+   ],
+   [
+    "Foot.L",
+    "Foot.L.tip",
+    2
+   ]
+  ],
+  "leg_r": [
+   [
+    "Thigh.R",
+    "Shin.R",
+    0
+   ],
+   [
+    "Shin.R",
+    "Foot.R",
+    1
+   ],
+   [
+    "Foot.R",
+    "Foot.R.tip",
+    2
+   ]
+  ],
+  "tips": [
+   "Foot.L",
+   "Foot.R"
+  ],
+  "sway": []
+ },
+ "pidgin": {
+  "source": "pidgin",
+  "keep": [
+   "pidgin.png"
+  ],
+  "body": "Bone.001",
+  "head": "Head",
+  "arm_l": [
+   [
+    "Bone.006",
+    "Bone.007",
+    0
+   ],
+   [
+    "Bone.007",
+    "LeftWing",
+    1
+   ],
+   [
+    "LeftWing",
+    "LeftWing.tip",
+    1
+   ]
+  ],
+  "arm_r": [
+   [
+    "Bone.003",
+    "Bone.004",
+    0
+   ],
+   [
+    "Bone.004",
+    "RightWing",
+    1
+   ],
+   [
+    "RightWing",
+    "RightWing.tip",
+    1
+   ]
+  ],
+  "leg_l": [
+   [
+    "Bone.012",
+    "Bone.013",
+    0
+   ],
+   [
+    "Bone.013",
+    "LeftPalm",
+    1
+   ],
+   [
+    "LeftPalm",
+    "LeftPalm.tip",
+    2
+   ]
+  ],
+  "leg_r": [
+   [
+    "Bone.009",
+    "Bone.010",
+    0
+   ],
+   [
+    "Bone.010",
+    "RightPalm",
+    1
+   ],
+   [
+    "RightPalm",
+    "RightPalm.tip",
+    2
+   ]
+  ],
+  "tips": [
+   "LeftWing",
+   "RightWing",
+   "LeftPalm",
+   "RightPalm"
+  ],
+  "sway": []
+ }
+}

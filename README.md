@@ -1,0 +1,454 @@
+# Kernel Clash
+
+A 2.5D fighting game starring free-software mascots: 3D characters, side-on fights, made for a gamepad.
+Built with **Godot 4.8** and models from [SuperTuxKart](https://supertuxkart.net).
+
+![Four moments from the game: a brush stroke, a kernel panic, unread messages and popup windows](docs/hero.jpg)
+
+> **Status: prototype.** The name is a working title. The gray look and the plain menus are on purpose: moves,
+> fighters and maps come first. Almost all sounds are switched off for now.
+
+- 10 fighters in 7 classes, each with a special and an ultimate that fit who they are
+- 7 maps with their own layout and their own way to hurt you
+- Parries, guard breaks, launchers, air attacks, cancels and a stun evade
+- Against the CPU (3 levels), an arcade ladder, two players on one machine or online, and training
+- No physics engine and no animation files: fights are plain 60 Hz logic, and every pose is set from code
+
+## Contents
+
+1. [Getting started](#getting-started)
+2. [Controls](#controls)
+3. [How a fight works](#how-a-fight-works)
+4. [The fighters](#the-fighters)
+5. [Frame data](#frame-data)
+6. [The maps](#the-maps)
+7. [Game modes](#game-modes)
+8. [Online play](#online-play)
+9. [How the code works](#how-the-code-works)
+10. [Changing the game](#changing-the-game)
+11. [Tools and tests](#tools-and-tests)
+12. [Known gaps](#known-gaps)
+13. [Credits and licenses](#credits-and-licenses)
+
+## Getting started
+
+You need **Godot 4.8** (the standard build, not .NET). Every asset the game uses is in this repository.
+
+```sh
+git clone https://github.com/meowinknight/kernel-clash.git
+cd kernel-clash
+ln -s /path/to/Godot_v4.8-stable_linux.x86_64 godot   # the scripts in tools/ expect ./godot
+./godot --headless --import                           # after cloning, and after pulling new scripts
+./godot                                               # play
+```
+
+`./godot -e` opens the project in the editor. The link is ignored by git.
+
+### Making a standalone build
+
+`tools/build.sh` makes a Linux build:
+
+| File | What it is |
+|---|---|
+| `build/kernel-clash/kernel-clash.x86_64` | The game in one file |
+| `build/kernel-clash-linux.tar.gz` | The same with credits and licenses, for sharing |
+
+It needs Godot's export templates once: in the editor, *Editor > Manage Export Templates > Download*. Only Linux
+is set up; other systems need their own preset in `export_presets.cfg`.
+
+## Controls
+
+The first gamepad is player 1, the second is player 2. The keyboard always works too. Buttons are named as on an
+Xbox pad.
+
+| Action | Gamepad | Player 1 keys | Player 2 keys |
+|---|---|---|---|
+| Move | Left stick / D-pad | A, D | Left, Right |
+| Jump, again in the air for a double jump | A | W | Up |
+| Light attack | X | J | Numpad 1 |
+| Heavy attack, or the class skill | Y | K | Numpad 2 |
+| Special; the ultimate when the meter is full | B | L | Numpad 3 |
+| Special, saving a full meter | LT | I | Numpad 5 |
+| Dash; evade while stunned | LB | Space | Numpad Enter |
+| Block; parry if well timed | RB or RT | Shift | Numpad 0 |
+| Launcher / sweep | Up / down + Y | W / S + K | Up / Down + Numpad 2 |
+| Drop through a thin floor | Down + A | S + W | Down + Up |
+| Steer Kiki's ultimate | Right stick | Movement keys | Movement keys |
+| Pause | Start | Esc | |
+| Menu: confirm / back | A / B | J or Enter / K or Backspace | Numpad 1 / 2 |
+
+F11 toggles fullscreen.
+
+## How a fight works
+
+Two rounds win the match. A round ends when someone has no health left, or after 99 seconds, when whoever has more
+health wins. Everyone starts a round with 100 health.
+
+### Reading the screen
+
+| Bar | Meaning |
+|---|---|
+| Large, coloured | Health. It turns red at 25 |
+| Blue | Guard. Blocking uses it up |
+| White | Special. Full means ready |
+| Yellow | Ultimate meter. Bright yellow means ready. It carries over between rounds |
+| Under the fighter | Evade. Green means ready; it blinks when it would get you out of a stun right now |
+
+### Attacks and combos
+
+- A hit that lands can be **cancelled** into something stronger: light, then heavy, then special. A light can also
+  be followed by another light.
+- A **launcher** that lands can be cancelled into a jump, to keep going in the air.
+- **Sweeps** wear a block down faster than other attacks (20 guard).
+- **Air heavies** knock the foe downwards.
+- Every further hit of a combo does 15% less than the one before, but always at least 1.
+- Presses are remembered for 7 frames, and also during the short freeze when a hit lands.
+
+### Defending
+
+| | How | What happens |
+|---|---|---|
+| **Block** | Hold block, facing the attack | A sixth of the damage, at least 1. It never kills. Each hit costs as much guard as it would have done damage |
+| **Guard break** | Run out of the 60 guard | Stunned for 70 frames. Guard comes back at about 7 per second |
+| **Parry** | Press block up to 8 frames (0.13 s) before a hit | No damage, from any side, even against attacks that cannot be blocked |
+| **Dash** | Dash, on the ground | A quick step. Nothing hits you for the first 9 of its 14 frames |
+| **Evade** | Dash while stunned, with a full bar | Breaks out of the stun: away from the foe, or left or right with the stick. Untouchable for 26 frames |
+
+**More on parries.** A close attacker takes 6 damage and is stunned for 45 frames; a parried projectile just
+disappears. Pressing block again within 20 frames opens no new window, so mashing doesn't work. After a success
+there is no such wait. Keep holding block after parrying the first hit of a volley to parry the rest too, as
+long as they follow within 50 frames of each other.
+
+**More on the evade.** It works on hits, guard breaks and parry stuns, on the ground and in the air. The bar takes
+10 seconds to fill and starts each round full. The press has to come after the hit.
+
+### Ultimates
+
+Both fighters fill their meter with every hit: 1.1 per point of damage dealt (at least 2 a hit) and 0.9 per point
+taken. Parries add 10, or 3 for a projectile. Damage from ultimates fills nothing. At 100, the special button does
+the ultimate.
+
+Every ultimate starts with a wind-up. Getting hit while performing it **loses the meter and doubles the
+knockback**, so make room first.
+
+### Falling off
+
+Falling off the map costs 20 health. You drop back in, and can't be hit for 1.5 seconds.
+
+## The fighters
+
+![Six class skills: pogo, flap, homing messages, brush stroke, a placed shape and a clone](docs/skills.jpg)
+
+**Heavy** fighters have a big, plain heavy attack. Everyone else has a **skill** on that button instead.
+
+| Fighter | From | Class | Skill (heavy button) | Special | Ultimate |
+|---|---|---|---|---|---|
+| **Tux** | Linux | Rushdown | Pogo | Belly slide | Boot sequence |
+| **Gnu** | GNU | Heavy | | Coreutils and friends | Copyleft |
+| **Konqi** | KDE | Heavy | | Fire breath | Popups |
+| **Kiki** | Krita | Zoner | Brush stroke | Wet paint | Cut |
+| **Suzanne** | Blender | Builder | Primitive | Default cube | Primitives |
+| **Wilber** | GIMP | Trickster | Clone stamp | Undo | Spill |
+| **Xue** | Xfce | Assassin | Slip through | Lightweight | Shadow or TTY3 |
+| **Puffy** | OpenBSD | Heavy | | Puff up | pledge() |
+| **eMule** | eMule | Heavy | | Donkey kick | Peer to peer |
+| **Pidgin** | Pidgin | Ranged | Flap | Instant messages | Unread messages |
+
+### Tux: Rushdown
+
+- **Pogo.** Hops at the foe and bounces off when it hits, ready to go again. Up to 3 times before landing. In the
+  air it dives down instead.
+- **Belly slide.** Slides across the stage, low enough to pass under projectiles, and pops the foe up.
+- **Boot sequence.** Mash light 3 times. Each press starts a service, which sends out a small sliding Tux.
+
+### Gnu: Heavy
+
+- **Coreutils and friends.** Lobs 8 small GNU programs, such as `gcc`, `bash` and `emacs`. If Gnu gets hit, the rest
+  are lost.
+- **Copyleft.** Meditates, glowing. Mash light 3 times and a huge GPL logo falls on the foe for 30 damage. It
+  follows them at first, then drops.
+
+### Konqi: Heavy
+
+- **Fire breath.** A long stream of fire that hits again and again. Long reach, long recovery.
+- **Popups.** Three windows open over the foe, who can do nothing until all are closed: one press of light each.
+  After 5 seconds they start closing by themselves.
+
+### Kiki: Zoner
+
+- **Brush stroke.** Aimed in any direction. The stroke stays in the air for almost 2 seconds, hurts once, and wipes
+  out any projectile that touches it. Two at most.
+- **Wet paint.** Thrown paint that leaves a puddle for 5 seconds. It slows and stings, but never kills.
+- **Cut.** Steer a line that never stops moving. When it ends, everyone on it is cut for 24. It can't be blocked.
+  Press an attack button to end it early.
+
+### Suzanne: Builder
+
+- **Primitive.** Places a floating shape, two at most. Any hit sends it flying for 10 damage: straight, up with a
+  launcher, down from the air. The foe can hit it too, and can hit it back.
+- **Default cube.** A cube rises under the foe after half a second. An outline shows where.
+- **Primitives.** Three random shapes bounce around the map and hurt the foe on contact.
+
+### Wilber: Trickster
+
+- **Clone stamp.** Leaves a clone, for up to 8 seconds. Press again to swap places with it; the clone strikes
+  whoever is next to where Wilber just was.
+- **Undo.** Goes back 2.5 seconds: old position, and up to 25 lost health.
+- **Spill.** Paint drops on the foe and covers their view for 3 seconds. The CPU plays worse with it too.
+
+### Xue: Assassin
+
+- **Hits from behind** do 35% more. The price: Xue takes 15% more damage and is knocked back further.
+- **Slip through.** A dash in any direction, through the foe, for a little damage. Once before landing; a hit gives
+  it back.
+- **Lightweight.** Blinks behind the foe and strikes.
+- Two ultimates, chosen on the select screen with up and down:
+  - **Shadow.** Vanishes and strikes 4 times: left, right or from above. A shadow shows the side first. Block and
+    hold that direction to stop a strike; a parry ends it all.
+  - **TTY3.** Mash light 3 times to jump into the terminal behind the stage while it boots. Walk around in there, out
+    of reach, and heal up to 12. At the login prompt Xue leaps out right there, hitting whoever stands in the way.
+
+### Puffy: Heavy
+
+- Knocked back 20% less than others.
+- **Puff up.** Turns into a ball of spikes that hits on every side.
+- **pledge().** For 5 seconds the foe may only walk, block and use light attacks. Anything else is a violation and
+  hurts for 9. It ends after 3 of them. In the air everything is allowed.
+
+### eMule: Heavy
+
+- **Donkey kick.** The strongest special that is a single blow: 15 damage, and the foe flies.
+- **Peer to peer.** Six peers run in from both sides of the floor the foe is on.
+
+### Pidgin: Ranged
+
+- **Light attacks are shots**, on the ground and in the air. Pidgin falls slowly, but takes 25% more damage.
+- **Flap.** Flies in any direction, 3 times before landing.
+- **Instant messages.** Three homing chat bubbles. The foe can hit them away.
+- **Unread messages.** Eight messages pop up around the foe, then fly in one by one.
+
+![Four ultimates: Peer to peer, TTY3, Cut and Popups](docs/ultimates.jpg)
+
+## Frame data
+
+The game runs at 60 frames per second. **Startup** is the wait before a move can hit, **active** how long it can, and
+**recovery** the wait after that.
+
+| Fighter | Speed | Jump | Light | Skill or heavy | Special | Special cooldown |
+|---|---|---|---|---|---|---|
+| Tux | 5.6 | 11.5 | 5 dmg, 5 startup | 10 dmg, 6 startup | 11 dmg, 11 startup | 1.25 s |
+| Gnu | 5.2 | 11.4 | 6 dmg, 5 startup | 14 dmg, 13 startup | 8 × 2 dmg, 12 startup | 2.5 s |
+| Konqi | 5.0 | 11.2 | 5 dmg, 6 startup | 13 dmg, 14 startup | 3 dmg per hit, 16 startup | 2.5 s |
+| Kiki | 6.0 | 12.0 | 4 dmg, 5 startup | 8 dmg, 10 startup | 5 dmg, 13 startup | 3.2 s |
+| Suzanne | 5.4 | 12.2 | 5 dmg, 5 startup | 6 dmg, 9 startup; the shape 10 | 12 dmg, 14 startup | 2.2 s |
+| Wilber | 5.4 | 11.5 | 6 dmg, 5 startup | 11 dmg, 8 startup | heals, 12 startup | 6 s |
+| Xue | 6.8 | 12.4 | 4 dmg, 5 startup | 5 dmg, 5 startup | 8 dmg, 13 startup | 2.2 s |
+| Puffy | 4.9 | 11.8 | 5 dmg, 5 startup | 12 dmg, 13 startup | 11 dmg, 10 startup | 2 s |
+| eMule | 5.5 | 11.4 | 6 dmg, 5 startup | 14 dmg, 11 startup | 15 dmg, 13 startup | 2 s |
+| Pidgin | 5.6 | 10.4 | 3 dmg, 7 startup, a shot | no damage, 3 startup | 3 × 4 dmg, 13 startup | 4.3 s |
+
+A plain light is active for 3 frames and recovers in 10; a plain heavy for 4 and in 20.
+
+These moves are shared. Their damage comes from the fighter's `heavy` entry in `scripts/roster.gd`, which skill users
+have as well:
+
+| Move | Startup | Active | Recovery | Damage | Who |
+|---|---|---|---|---|---|
+| Launcher (up + heavy) | 9 | 5 | 24 | heavy − 4 | Heavies, Tux, Suzanne, Wilber |
+| Sweep (down + heavy) | 8 | 4 | 20 | heavy − 5 | Heavies, Tux, Suzanne, Wilber |
+| Air light | 4 | 12 | 8 | as light | Everyone but Pidgin, who shoots |
+| Air heavy | 9 | 10 | 14 | heavy − 3 | Heavies; Tux, Xue and Pidgin once their skill is used up |
+
+Kiki, Xue and Pidgin have no launcher or sweep, because their skill uses the stick to aim.
+
+## The maps
+
+![Six maps: Kernel panic, Git merge, Dependency hell, Screensaver, Pipeline and Portage](docs/maps.jpg)
+
+| Map | Layout | What happens |
+|---|---|---|
+| **Gray** | One flat island | Nothing. Just the fight |
+| **Portage** | One flat island, with an endless build log behind it | Packages are announced and build for a while. Then they drop in as a block to stand on (12 damage to whoever is under it) or, 1 time in 4, blow up (14) |
+| **Kernel panic** | An island with three thin floors above | Every 15 to 25 seconds the kernel dies. After 2 seconds of warnings, everyone touching any floor takes 14. Be in the air |
+| **Git merge** | Two halves, `main` and a feature branch, with `HEAD` above | The branches drift apart, then slam together. Whoever is on the seam is a merge conflict: 14 damage |
+| **Dependency hell** | Six packages that hold each other up | Damage dealt to someone standing on a package wears it down, and now and then one is yanked. When it breaks, everything that depends on it falls too. It is installed again after 8 seconds |
+| **Screensaver** | A pit between two steps | A bouncing logo does 10 damage on touch. If it goes exactly into a corner, both ultimates are ready |
+| **Pipeline** | Three conveyor belts, `cat`, `grep` and `sort`, each lower than the last | Carries everyone towards `/dev/null`. Now and then the pipe runs backwards. The belts blink first |
+
+**Thin floors** can be jumped onto from below, and dropped through with down + jump.
+
+## Game modes
+
+- **Fight the CPU.** Easy, Normal or Hard. The levels differ in how quickly the CPU decides and how often it blocks,
+  parries, evades and follows up. It plays by the same rules and uses each fighter's class.
+- **Arcade.** Everyone else in a row, on random maps. The CPU starts one level below the one you picked and gets
+  harder every 3 wins. Losing lets you try the same fight again.
+- **Two players.** Two gamepads, a gamepad and the keyboard, or both on the keyboard.
+- **Play online.** Host a lobby, or pick one from the list. The host's *Map* and *Sudo pickup* settings count. Everyone
+  plays with the player 1 controls. See [Online play](#online-play).
+- **Training.** No time limit, a dummy that heals, short cooldowns and a meter that fills by itself.
+
+**The training dummy's colour** tells you about your combo:
+
+| Colour | Meaning |
+|---|---|
+| Red | A true combo: it could do nothing since the first hit |
+| Green | Escapable: it had at least one frame to act somewhere in between |
+
+The colour goes away 0.75 seconds after the last stun. The evade is not counted, because a full bar gets out of anything.
+
+**Sudo pickup** is off by default. When it is on, a `sudo` box drops in every 10 to 16 seconds. Whoever touches it is
+root for 5 seconds: double damage, and hits don't move them.
+
+## Online play
+
+There is no game server. Lobbies are announced through two free public MQTT brokers, and the match itself runs directly
+between the two players.
+
+- **Only inputs are sent.** Both computers play the same match from the same seed. They compare notes twice a second, and
+  the match stops if they ever differ.
+- **Input delay.** Your own buttons act a few frames later (2 to 12, depending on the connection), so that both sides see
+  the same thing. A far-away opponent means more delay.
+- **Addresses.** As in any direct connection, you and your opponent can see each other's IP address. The lobby list never
+  contains it: it is only exchanged, encrypted, when someone joins.
+- **Names** are picked from a fixed list of words, so nobody can write things on your screen.
+- **Same version.** Only games with the same fighter data and network version see each other's lobbies. Raise `VERSION` in
+  `scripts/net.gd` after changing rules anywhere other than `scripts/roster.gd`.
+
+**It doesn't connect?** Some routers and mobile networks block direct connections. It can help if the host forwards UDP
+port 47820 to their computer.
+
+The brokers are meant for testing and promise nothing. Others can be set in `BROKERS` in `scripts/net.gd`.
+
+## How the code works
+
+The rules are kept apart from input and drawing. `Duel.tick(a, b)` moves the fight on by exactly one frame, given
+one dictionary of commands per fighter:
+
+```gdscript
+duel.tick({"x": 1.0, "heavy": true}, {"block": true})
+```
+
+Players, the CPU and the tests all go through that one call. That makes it possible to play hundreds of rounds
+without a window in seconds, and it means the CPU can't do anything a player couldn't.
+
+```
+Controls ──> command dictionaries ──> Duel.tick()
+(pad, keys, CPU)                        ├─ Fighter.step()     movement, attacks, stuns
+                                        ├─ things             projectiles, puddles, clones, logos
+                                        ├─ Arena.tick()       the map's gimmick
+                                        └─ resolve_hits()     hitboxes against hurtboxes
+                                      Duel.present()          models, bars, labels
+```
+
+| File | What is in it |
+|---|---|
+| `scripts/roster.gd` | Every fighter's numbers and texts. **Start here to tune things** |
+| `scripts/fighter.gd` | One fighter: movement, attack states, block, parry, evade, collisions |
+| `scripts/duel.gd` | One match: rounds, hits, specials, things on the map, the combo judge |
+| `scripts/skills.gd` | Class skills, Pidgin's shots, and what the CPU does with its class |
+| `scripts/ultimates.gd` | One small class per ultimate |
+| `scripts/controls.gd` | Gamepad, keyboard and CPU, all turned into commands |
+| `scripts/online.gd` | Online play: lobby screens, starting matches, rematches |
+| `scripts/net.gd`, `mqtt.gd` | The lobby list, and the direct connection between two players |
+| `scripts/lockstep.gd` | Keeps both games the same by exchanging inputs |
+| `scripts/arena.gd` | The base map: floors, and every question about the ground |
+| `scripts/maps.gd` | The list of maps |
+| `scripts/emerge.gd`, `panic.gd`, `merge.gd`, `depends.gd`, `saver.gd`, `pipeline.gd` | The maps |
+| `scripts/rig.gd` | Poses, and how they are put on a skeleton |
+| `scripts/fx.gd` | Effects: flames, smoke, paint, bubbles, bars |
+| `scripts/stage.gd`, `tty.gd`, `boot.gd` | The scene around a map, the log behind it, TTY3 |
+| `scripts/overlay.gd`, `hud.gd`, `ui.gd` | Popups and paint, the bars, plain menu parts |
+| `scripts/app.gd` | Menus, the camera, starting matches |
+| `scripts/sfx.gd` | Plays whatever sounds exist in `audio/` |
+| `characters/` | Models, and `characters.json`, which names the bones used for each |
+| `unused/` | A decorated stage and the generated sounds, not loaded by the game |
+
+Some details worth knowing:
+
+- **Randomness.** Anything that affects a fight must use the `rng` of the duel, the map or the fighter, and nothing that is
+  only for show may use those. Otherwise two online games drift apart.
+- **Poses.** A pose is a set of directions, such as "right upper arm forward". `rig.gd` turns bones that way and
+  blends from one pose to the next. That's how ten unrelated skeletons share all their moves.
+- **Moves** are dictionaries: `startup`, `active`, `recovery`, `damage`, `stun`, `push` and a hit `box`. Extra keys
+  add behaviour; the comments at the top of `roster.gd` explain most of them.
+- **Floors belong to the map.** Everything asks the arena for ground, so floors can move, break and come back.
+
+## Changing the game
+
+### Tuning a fighter
+
+Edit the entry in `scripts/roster.gd`. Times are in frames, distances in metres.
+
+### Adding a map
+
+1. Make a script that extends `Arena`. The smallest useful one:
+
+   ```gdscript
+   class_name Stairs
+   extends Arena
+
+   func build() -> void:
+       add_floor("land", -5.0, 0.0, 0.0)
+       add_floor("land", 0.0, 5.0, 1.0)
+       add_floor("thin", -1.5, 1.5, 3.0, 0.3, 3.0)
+
+   func tick(duel) -> void:
+       pass   # the gimmick, 60 times a second
+   ```
+
+2. Add its name to `NAMES` and a line to `make()` in `scripts/maps.gd`.
+3. Override `danger()` and `jump_now()` if the CPU should know what to avoid.
+
+Floor kinds: `land` has solid sides, `block` stands on something else, `thin` can be passed from below.
+
+### Adding a fighter
+
+1. Describe the model in `characters/characters.json`: source folder, textures to keep, and which bones are the
+   body, head, arms and legs.
+2. Convert it: `tools/spm2glb.py path/to/stk-assets/karts ID`
+3. Add an entry to `DATA` and the ID to `ORDER` in `scripts/roster.gd`.
+4. Add the ultimate to `scripts/ultimates.gd`. A new skill goes into `scripts/skills.gd`.
+5. Tell the CPU when to use the special, in `wants_special()` in `scripts/controls.gd`.
+6. Copy the license notice to `licenses/` and add a line to `CREDITS.md`.
+
+The select screen is laid out for ten cards; more need smaller ones (`CARD` in `scripts/app.gd`).
+
+### Adding sounds
+
+Put a `.wav` with the right name in `audio/` and it plays. The names are the ones passed to `sound.emit()` and
+`cue.emit()`. A full set of generated sounds and two music loops waits in `unused/audio/`; `tools/make_audio.py` makes
+them again.
+
+## Tools and tests
+
+| Command | What it does |
+|---|---|
+| `tools/test.sh` | All checks, in parallel: the rules, the real app with every map and the arcade ladder, and every fighter against every other, played by the CPU |
+| `tools/wins.py FILE` | Adds up the CPU wins from saved output of `test.sh`, for balancing |
+| `tools/build.sh` | Makes the Linux build |
+| `./godot res://tools/shots.tscn -- FOLDER skills` | Takes screenshots. Also `menus`, `moves`, `ults`, `new`, `maps`, `parry`, `art` and more |
+| `./godot res://tools/perf.tscn -- Portage` | Measures the frame rate on a map |
+| `tools/spm2glb.py` | Converts SuperTuxKart models to `.glb` |
+| `tools/make_audio.py` | Generates the sounds |
+
+## Known gaps
+
+- Balance is a first guess, based mostly on the CPU playing itself.
+- Only Linux builds are set up.
+- Only the Portage explosion has a sound.
+- Online play has no rollback, so distance is felt as input delay, and no relay for networks that block direct
+  connections.
+- Controls can't be changed in the game.
+- Seven art and sound files still need a source and license; see below.
+
+## Credits and licenses
+
+The characters are existing free-software mascots, using openly licensed models from SuperTuxKart. This project is
+not affiliated with SuperTuxKart or with the projects the mascots belong to.
+
+- [`CREDITS.md`](CREDITS.md) lists every model's authors and license: mostly CC BY-SA 3.0, one GPL, one public domain.
+- [`licenses/`](licenses) holds the full original notices.
+- **Not settled yet:** the source and license of six images in `art/` and of `audio/explosion.wav`. `CREDITS.md`
+  names them. They have to be cleared or replaced before the game is published.
+- **The code has no license yet.** Until one is chosen, nobody else has permission to reuse it.
