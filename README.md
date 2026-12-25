@@ -1,3 +1,4 @@
+![Views](https://gitviews.com/repo/meowinknight/kernel-clash.svg)
 # Kernel Clash
 
 A 2.5D fighting game starring free-software mascots: 3D characters, side-on fights, made for a gamepad.
