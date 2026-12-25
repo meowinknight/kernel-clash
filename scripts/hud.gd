@@ -8,6 +8,7 @@ var combos := []
 var timer: Label
 var overlay := Overlay.new()
 var you := -1        # online: which fighter is yours
+var players := ["", ""]
 var banner: Label
 var last_banner := ""
 
@@ -31,6 +32,8 @@ func setup(d: Duel, faces: Dictionary) -> void:
 		Ui.place(self, face, Rect2(-618, 22, 76, 76) if left else Rect2(542, 22, 76, 76))
 		Ui.label(self, f.info.name + ("  (you)" if i == you else ""), 22, Rect2(-524, 70, 250, 30) if left else Rect2(274, 70, 250, 30), Vector2(0.5, 0),
 			HORIZONTAL_ALIGNMENT_LEFT if left else HORIZONTAL_ALIGNMENT_RIGHT)
+		Ui.label(self, players[i], 17, Rect2(-524, 98, 300, 26) if left else Rect2(224, 98, 300, 26), Vector2(0.5, 0),
+			HORIZONTAL_ALIGNMENT_LEFT if left else HORIZONTAL_ALIGNMENT_RIGHT, Chat.COLORS[i])
 		combos.append(Ui.label(self, "", 34, Rect2(40, 170, 420, 60) if left else Rect2(-460, 170, 420, 60), Vector2(0 if left else 1, 0),
 			HORIZONTAL_ALIGNMENT_LEFT if left else HORIZONTAL_ALIGNMENT_RIGHT))
 	timer = Ui.label(self, "", 46, Rect2(-60, 16, 120, 60))

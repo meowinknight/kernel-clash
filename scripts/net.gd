@@ -13,7 +13,7 @@ signal failed(why: String)
 signal lost(why: String)
 signal packet(kind: int, body: StreamPeerBuffer)
 
-const VERSION := 2                 # raise it when old and new games can't play together
+const VERSION := 3                 # raise it when old and new games can't play together
 const BROKERS := ["broker.emqx.io", "broker.hivemq.com"]
 const STUN := [["stun.cloudflare.com", 3478], ["stun.l.google.com", 19302]]   # they tell us our public address
 const COOKIE := 0x2112A442
@@ -26,6 +26,7 @@ const JOIN_LIMIT := 40000
 const PUNCH := 100
 const PUNCH_LIMIT := 15000
 const SILENCE := 8000
+const LONGEST_NAME := 16
 const MOST := 8                    # addresses used of another player
 const PING := 0                    # packet kinds below 16 are handled here
 const PONG := 1
@@ -33,7 +34,9 @@ const BYE := 2
 
 var state := "off"                 # off, browse, host, join, punch, linked
 var me := 0                        # 0 hosts, 1 joined
-var lobbies := {}                  # id: {"name": [a, b], "map", "sudo", "key", "seen"}
+var name := ""                     # ours
+var them := "Player"               # theirs
+var lobbies := {}                  # id: {"name", "map", "sudo", "key", "seen"}
 var rtt := 0.0                     # ms there and back
 var brokers := []
 var id := ""
@@ -86,12 +89,12 @@ func browse() -> void:
 	connect_brokers(["lobby/+", "answer/" + id])
 	open_udp()
 
-func host(title: Array, map: int, sudo: bool) -> void:
+func host(map: int, sudo: bool) -> void:
 	leave()
 	me = 0
 	go("host")
 	id = crypto.generate_random_bytes(8).hex_encode()
-	card = {"id": id, "name": title, "map": map, "sudo": sudo}
+	card = {"id": id, "name": name, "map": map, "sudo": sudo}
 	connect_brokers(["join/" + id])
 	open_udp()
 	rsa_task = WorkerThreadPool.add_task(func(): rsa = crypto.generate_rsa(2048))
@@ -102,6 +105,7 @@ func join(lobby: String) -> void:
 	me = 1
 	wanted = lobbies[lobby].duplicate()
 	wanted.id = lobby
+	them = wanted.name
 	secret = crypto.generate_random_bytes(32)
 	last.erase("join")
 	go("join")
@@ -156,7 +160,7 @@ func poll() -> void:
 		"join":
 			ask_public()
 			if address_ready() and online() and due("join", JOIN_AGAIN):
-				var note := {"from": id, "key": Marshalls.raw_to_base64(crypto.encrypt(wanted.key, secret)), "box": seal(JSON.stringify(addresses()))}
+				var note := {"from": id, "key": Marshalls.raw_to_base64(crypto.encrypt(wanted.key, secret)), "box": seal(JSON.stringify({"name": name, "at": addresses()}))}
 				tell("join/" + wanted.id, note)
 			if now() - since > JOIN_LIMIT:
 				give_up("The host did not answer.")
@@ -232,8 +236,7 @@ func read_lobby(lobby: String, m: Dictionary) -> void:
 		return
 	if lobby.length() != 16 or not lobby.is_valid_hex_number() or (lobbies.size() >= 100 and not lobbies.has(lobby)):
 		return
-	var n = m.get("name")
-	if not (n is Array and n.size() == 2 and n.all(func(v): return v is float and v >= 0 and v < 1000) and m.get("map") is float and m.get("key") is String):
+	if not (m.get("name") is String and m.get("map") is float and m.get("key") is String):
 		return
 	if lobbies.has(lobby):   # the key stays the one seen first
 		lobbies[lobby].seen = now()
@@ -242,7 +245,11 @@ func read_lobby(lobby: String, m: Dictionary) -> void:
 	if not m.key.begins_with("-----BEGIN PUBLIC KEY-----") or m.key.length() > 1000 or key.load_from_string(m.key, true) != OK:
 		return
 	report("lobby found")
-	lobbies[lobby] = {"name": [int(n[0]), int(n[1])], "map": int(m.map), "sudo": m.get("sudo") == true, "key": key, "seen": now()}
+	lobbies[lobby] = {"name": read_name(m.name), "map": int(m.map), "sudo": m.get("sudo") == true, "key": key, "seen": now()}
+
+static func read_name(s: String) -> String:
+	var n := Chat.clean(s, LONGEST_NAME)
+	return n if n != "" else "Player"
 
 func read_join(m: Dictionary) -> void:
 	if not (m.get("from") is String and m.get("key") is String and m.get("box") is String):
@@ -256,9 +263,11 @@ func read_join(m: Dictionary) -> void:
 		if locked.size() != 256:
 			return
 		secret = crypto.decrypt(rsa, locked)
-		var list = parse(unseal(m.box)) if secret.size() == 32 else null
-		if not list is Array:
+		var note = parse(unseal(m.box)) if secret.size() == 32 else null
+		if not (note is Dictionary and note.get("at") is Array and note.get("name") is String):
 			return
+		var list: Array = note.at
+		them = read_name(note.name)
 		wanted = {"id": m.from}
 		punch(list)
 	if state == "punch":

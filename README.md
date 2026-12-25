@@ -82,6 +82,7 @@ Xbox pad.
 | Drop through a thin floor | Down + A | S + W | Down + Up |
 | Steer Kiki's ultimate | Right stick | Movement keys | Movement keys |
 | Pause | Start | Esc | |
+| Chat, when online | Back | T | |
 | Menu: confirm / back | A / B | J or Enter / K or Backspace | Numpad 1 / 2 |
 
 F11 toggles fullscreen.
@@ -318,7 +319,12 @@ between the two players.
   the same thing. A far-away opponent means more delay.
 - **Addresses.** As in any direct connection, you and your opponent can see each other's IP address. The lobby list never
   contains it: it is only exchanged, encrypted, when someone joins.
-- **Names** are picked from a fixed list of words, so nobody can write things on your screen.
+- **Names.** Choose *Name* on the online screen, up to 16 characters. It is public while you host. Until then you get a
+  random one.
+- **Chat** works from choosing fighters until after the match. T opens it on a keyboard. Back on a gamepad opens a
+  keyboard on the screen, and the real one works there too. Your fighter stands still while you type, unless you play
+  with a gamepad and type on the keyboard. Messages go straight to the other player, encrypted, and are not stored.
+- **Rather not?** *Others' names, chat: Off* replaces names with random ones and turns the chat off. There is no word filter.
 - **Same version.** Only games with the same fighter data and network version see each other's lobbies. Raise `VERSION` in
   `scripts/net.gd` after changing rules anywhere other than `scripts/roster.gd`.
 
@@ -357,6 +363,7 @@ Controls ──> command dictionaries ──> Duel.tick()
 | `scripts/ultimates.gd` | One small class per ultimate |
 | `scripts/controls.gd` | Gamepad, keyboard and CPU, all turned into commands |
 | `scripts/online.gd` | Online play: lobby screens, starting matches, rematches |
+| `scripts/chat.gd`, `typing.gd` | The chat lines, and typing with a keyboard or gamepad |
 | `scripts/net.gd`, `mqtt.gd` | The lobby list, and the direct connection between two players |
 | `scripts/lockstep.gd` | Keeps both games the same by exchanging inputs |
 | `scripts/exact.gd` | Sine and the like, with the same result on every system |

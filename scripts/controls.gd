@@ -26,6 +26,16 @@ func _init(player_slot: int) -> void:
 	slot = player_slot
 	rng.randomize()
 
+func key(k: Key) -> bool:
+	return not deaf and Input.is_physical_key_pressed(k)
+
+# Whatever is down right now does not count as newly pressed.
+func swallow() -> void:
+	for k in PAD.keys() + ["normal"]:
+		held[k] = true
+	for k in DPAD.keys() + ["ok", "back", "start"]:
+		menu_held[k] = true
+
 func pad() -> int:
 	if forced_pad >= 0:
 		return forced_pad
@@ -42,8 +52,8 @@ func glyph(action: String) -> String:
 
 func human() -> Dictionary:
 	var keys: Dictionary = KEYS[slot]
-	var x := float(Input.is_physical_key_pressed(keys.right)) - float(Input.is_physical_key_pressed(keys.left))
-	var block := Input.is_physical_key_pressed(keys.block)
+	var x := float(key(keys.right)) - float(key(keys.left))
+	var block := key(keys.block)
 	var p := pad()
 	if p >= 0:
 		var stick := Input.get_joy_axis(p, JOY_AXIS_LEFT_X)
@@ -53,18 +63,18 @@ func human() -> Dictionary:
 		block = block or Input.is_joy_button_pressed(p, JOY_BUTTON_RIGHT_SHOULDER) \
 			or Input.get_joy_axis(p, JOY_AXIS_TRIGGER_RIGHT) > 0.4
 	# aim steers Kiki's line: the right stick, or the movement keys.
-	var y := float(Input.is_physical_key_pressed(keys.up)) - float(Input.is_physical_key_pressed(keys.down))
+	var y := float(key(keys.up)) - float(key(keys.down))
 	var aim := Vector2(x, y) if p < 0 else Vector2(Input.get_joy_axis(p, JOY_AXIS_RIGHT_X), -Input.get_joy_axis(p, JOY_AXIS_RIGHT_Y))
 	if p >= 0:
 		y -= Input.get_joy_axis(p, JOY_AXIS_LEFT_Y)
 		y += float(Input.is_joy_button_pressed(p, DPAD.up)) - float(Input.is_joy_button_pressed(p, DPAD.down))
 	var cmd := {"x": clampf(x, -1, 1), "y": clampf(y, -1, 1), "aim": aim, "block": block}
 	for k in PAD:
-		var down := Input.is_physical_key_pressed(keys[k]) or (p >= 0 and Input.is_joy_button_pressed(p, PAD[k]))
+		var down := key(keys[k]) or (p >= 0 and Input.is_joy_button_pressed(p, PAD[k]))
 		cmd[k] = down and not held.get(k, false)
 		held[k] = down
 	# The left trigger always does the normal special, even when the ultimate is ready.
-	var lt := Input.is_physical_key_pressed(keys.normal) or (p >= 0 and Input.get_joy_axis(p, JOY_AXIS_TRIGGER_LEFT) > 0.4)
+	var lt := key(keys.normal) or (p >= 0 and Input.get_joy_axis(p, JOY_AXIS_TRIGGER_LEFT) > 0.4)
 	cmd.normal = lt and not held.get("normal", false)
 	held.normal = lt
 	return cmd
@@ -75,20 +85,21 @@ func menu() -> Dictionary:
 	var p := pad()
 	var now := {}
 	for d in DPAD:
-		now[d] = Input.is_physical_key_pressed(keys[d]) or (slot == 0 and Input.is_physical_key_pressed(KEYS[1][d]) and Input.get_connected_joypads().is_empty() and not split)
+		now[d] = key(keys[d]) or (slot == 0 and key(KEYS[1][d]) and Input.get_connected_joypads().is_empty() and not split)
 		if p >= 0:
 			var axis := JOY_AXIS_LEFT_X if d in ["left", "right"] else JOY_AXIS_LEFT_Y
 			var push := Input.get_joy_axis(p, axis) * (1.0 if d in ["right", "down"] else -1.0)
 			now[d] = now[d] or push > 0.55 or Input.is_joy_button_pressed(p, DPAD[d])
-	now.ok = Input.is_physical_key_pressed(keys.light) or (slot == 0 and Input.is_physical_key_pressed(KEY_ENTER)) or (p >= 0 and Input.is_joy_button_pressed(p, JOY_BUTTON_A))
-	now.back = Input.is_physical_key_pressed(keys.heavy) or (slot == 0 and Input.is_physical_key_pressed(KEY_BACKSPACE)) or (p >= 0 and Input.is_joy_button_pressed(p, JOY_BUTTON_B))
-	now.start = (slot == 0 and Input.is_physical_key_pressed(KEY_ESCAPE)) or (p >= 0 and Input.is_joy_button_pressed(p, JOY_BUTTON_START))
+	now.ok = key(keys.light) or (slot == 0 and key(KEY_ENTER)) or (p >= 0 and Input.is_joy_button_pressed(p, JOY_BUTTON_A))
+	now.back = key(keys.heavy) or (slot == 0 and key(KEY_BACKSPACE)) or (p >= 0 and Input.is_joy_button_pressed(p, JOY_BUTTON_B))
+	now.start = (slot == 0 and key(KEY_ESCAPE)) or (p >= 0 and Input.is_joy_button_pressed(p, JOY_BUTTON_START))
 	var fresh := {}
 	for k in now:
 		fresh[k] = now[k] and not menu_held.get(k, false)
 	menu_held = now
 	return fresh
 
+var deaf := false    # someone is typing: ignore the keyboard
 var split := false   # true while two people share the keyboard in a menu
 
 func cpu(me: Fighter, foe: Fighter, danger := []) -> Dictionary:

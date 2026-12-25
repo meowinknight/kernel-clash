@@ -986,6 +986,40 @@ func online() -> void:
 			OS.delay_msec(1)
 	check("online: a broker with only dead addresses is given up for now", m.state == "wait" and m.addresses.is_empty() and m.retry_at > Time.get_ticks_msec())
 
+	# ---- names, and typing with a gamepad ----
+	check("online: names lose what does not belong there", Net.read_name("  a\n\u202eb\u0301\u200b ") == "ab" and Net.read_name("\u200b ") == "Player" and Net.read_name("x".repeat(99)).length() == Net.LONGEST_NAME and Net.read_name("Mëw Ж 猫") == "Mëw Ж 猫")
+	var pad := Controls.new(0)
+	pad.forced_pad = 98
+	var board := Typing.new()
+	add_child(board)
+	board.setup(pad, true, "", "ab", 8)
+	var got := []
+	board.done.connect(func(t): got.append(t))
+	var tap := func(k):
+		board.steer({k: true})
+		board.steer({k: false})
+	tap.call(JOY_BUTTON_Y)      # shift: a capital
+	tap.call(JOY_BUTTON_A)      # q
+	tap.call("right")
+	tap.call(JOY_BUTTON_A)      # w
+	tap.call(JOY_BUTTON_X)      # space
+	tap.call("up")
+	tap.call(JOY_BUTTON_A)      # 2
+	check("typing: gamepad letters, shift and space (%s)" % board.field.text, board.field.text == "abQw 2")
+	tap.call(JOY_BUTTON_B)
+	tap.call("up")              # around to the last row
+	check("typing: delete, and the edges wrap around", board.field.text == "abQw " and board.at.y == Typing.ROWS.size())
+	for i in 60:
+		board.steer({JOY_BUTTON_B: true})
+	check("typing: holding delete empties it", board.field.text == "")
+	board.steer({JOY_BUTTON_B: false})
+	for i in 20:
+		board.insert("x")
+	check("typing: stops at the longest", board.field.text.length() == 8)
+	tap.call(JOY_BUTTON_START)
+	check("typing: start is done, once", got == ["xxxxxxxx"])
+	board.free()
+
 	# ---- two apps ----
 	var apps := []
 	for i in 2:
@@ -1004,6 +1038,9 @@ func online() -> void:
 	for i in 2:
 		var net: Net = apps[i].online.net
 		net.me = i
+		net.name = ["Ann", "Bob"][i]
+		net.them = ["Bob", "Ann"][i]
+		apps[i].online.talk = true
 		net.id = "%016x" % i
 		net.open_udp()
 		net.secret = secret
@@ -1013,6 +1050,18 @@ func online() -> void:
 		apps[i].online.note = Ui.label(apps[i].ui, "", 20, Rect2())
 		apps[i].menu(apps[i].ui, [["Cancel", null]].map(func(e): return [apps[i].fixed(e[0]), null]), 0, 0, Vector2.ZERO)
 	check("online: both connect and choose fighters", await both.call(func(x): return x.screen == "select" and x.mode == "online", 200))
+	check("online: both know the names", apps.all(func(x): return x.online.names == ["Ann", "Bob"]))
+	for t in ["one", "two \u202e", "three"]:
+		apps[0].online.say(t)
+	apps[1].online.say("x".repeat(500))
+	var texts := func(x) -> Array: return x.online.lines.filter(func(l): return l.who == 0).map(func(l): return l.text)
+	check("chat: everything arrives once and in order", await both.call(func(x): return texts.call(x) == ["Ann: one", "Ann: two", "Ann: three"] and x.online.lines.any(func(l): return l.text == "Bob: " + "x".repeat(Online.LONGEST)), 300))
+	apps[1].online.talk = false
+	apps[0].online.say("hidden")
+	await both.call(func(x): return x.online.unsent.is_empty(), 200)
+	check("chat: nothing is shown when it is off", apps[0].online.unsent.is_empty() and not texts.call(apps[1]).has("Ann: hidden") and apps[1].online.shown_name("Ann") != "Ann")
+	apps[1].online.talk = true
+	apps[1].online.open_chat(false, "half a sen")
 	apps[0].picks[0] = 1
 	apps[1].picks[1] = 6
 	apps[1].ult_picks[1] = 1
@@ -1020,11 +1069,14 @@ func online() -> void:
 		apps[i].locked[i] = true
 	check("online: the match starts", await both.call(func(x): return x.screen == "fight" and x.duel.phase == "fight", 400))
 	check("online: with the same fighters", apps.all(func(x): return x.duel.fighters[0].id == Roster.ORDER[1] and x.duel.fighters[1].id == Roster.ORDER[6] and x.duel.fighters[1].ult_pick == 1))
+	check("chat: a half-written message survives the start of the match", apps[1].online.typing != null and apps[1].online.typing.field.text == "half a sen" and apps[1].controls[0].deaf)
+	apps[1].online.typing.finish(true)
+	check("chat: and can be sent from the fight", await both.call(func(x): return x.online.lines.any(func(l): return l.text == "Bob: half a sen"), 200) and apps[1].online.typing == null and not apps[1].controls[0].deaf)
 	# Garbage, signed and unsigned, changes nothing.
 	var from: Net = apps[0].online.net
 	for i in 300:
 		var junk := from.crypto.generate_random_bytes(randi() % 60)
-		from.send(16 + i % 4, PackedByteArray([1]) + junk if i % 4 != 2 else junk.slice(0, 20))
+		from.send(16 + i % 6, PackedByteArray([1]) + junk if i % 6 != 2 else junk.slice(0, 20))
 		from.udp.set_dest_address(from.peer[0], from.peer[1])
 		from.udp.put_packet(junk)
 	apps[1].open_pause("Menu")

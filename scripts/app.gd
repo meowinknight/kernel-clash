@@ -92,6 +92,7 @@ func portrait(id: String) -> Texture2D:
 
 func change(to: String) -> void:
 	screen = to
+	online.stop_typing()
 	paused = false
 	pause_ui = null
 	if ui:
@@ -203,16 +204,16 @@ func show_howto() -> void:
 	Ui.panel(ui, Rect2(-560, 40, 1120, 640), Ui.style(Ui.INK))
 	Ui.label(ui, "How to play", 46, Rect2(-500, 56, 1000, 60), Vector2(0.5, 0))
 	var rows := [["", "GAMEPAD", "PLAYER 1", "PLAYER 2"], ["Move", "Stick / D-pad", "A  D", "←  →"], ["Jump (twice in the air)", "A", "W", "↑"], ["Light attack", "X", "J", "Num 1"],
-		["Heavy attack", "Y", "K", "Num 2"], ["Launcher / sweep", "Up / down + Y", "W / S + K", "↑ / ↓ + Num 2"], ["Special / ultimate", "B", "L", "Num 3"], ["Special, saving the ultimate", "LT", "I", "Num 5"], ["Dash / evade a stun", "LB", "Space", "Num Enter"], ["Block", "RB / RT", "Shift", "Num 0"], ["Pause", "Start", "Esc", ""]]
+		["Heavy attack", "Y", "K", "Num 2"], ["Launcher / sweep", "Up / down + Y", "W / S + K", "↑ / ↓ + Num 2"], ["Special / ultimate", "B", "L", "Num 3"], ["Special, saving the ultimate", "LT", "I", "Num 5"], ["Dash / evade a stun", "LB", "Space", "Num Enter"], ["Block", "RB / RT", "Shift", "Num 0"], ["Pause", "Start", "Esc", ""], ["Chat, when online", "Back", "T", ""]]
 	for r in rows.size():
 		for c in 4:
-			Ui.label(ui, rows[r][c], 21, Rect2(-520 + [0, 330, 590, 820][c], 112 + r * 28, 320, 28), Vector2(0.5, 0), HORIZONTAL_ALIGNMENT_LEFT)
+			Ui.label(ui, rows[r][c], 21, Rect2(-520 + [0, 330, 590, 820][c], 112 + r * 26, 320, 26), Vector2(0.5, 0), HORIZONTAL_ALIGNMENT_LEFT)
 	Ui.label(ui, "Combos: a hit can be cancelled into something stronger. Light, light, heavy, special! Many have their own heavy.\n" +
 		"Blocking wears down your guard bar. If it empties, you are stunned.\n" +
 		"Press block just before anything hits to parry it. Keep holding to parry the rest of a multi-hit.\n" +
 		"Falling off the island costs %d health. The white bar shows when your special is ready.\n" % Duel.FALL_DAMAGE +
 		"The meter fills as you deal and take damage. When it is yellow, the special button does your ultimate.\n" +
-		"Getting hit during an ultimate wastes it and doubles the knockback.", 20, Rect2(-520, 424, 1040, 195), Vector2(0.5, 0), HORIZONTAL_ALIGNMENT_LEFT)
+		"Getting hit during an ultimate wastes it and doubles the knockback.", 18, Rect2(-520, 430, 1040, 190), Vector2(0.5, 0), HORIZONTAL_ALIGNMENT_LEFT)
 	Ui.label(ui, "Press any menu button to go back", 20, Rect2(-500, 626, 1000, 34), Vector2(0.5, 0))
 
 func show_select(new_mode: String) -> void:
@@ -252,12 +253,13 @@ func paint_select() -> void:
 		var who: String = "P1" if i == 0 else ("P2" if mode == "versus" else "CPU")
 		if mode == "online":
 			who = "You" if i == online.net.me else "Them"
+		var full: String = online.names[i] + (" (you)" if who == "You" else "") if mode == "online" else who
 		if mode == "arcade" and i == 1:   # the opponents come by themselves
 			infos[1].text = ""
 			tags[1].text = ""
 			continue
 		var choice: int = ult_picks[i] % d.ults.size()
-		infos[i].text = "%s  %s%s\n%s\n\n%sSpecial: %s\n%s\n\nUltimate: %s\n%s" % [who, d.name, "  ✓" if locked[i] else "", d["class"], "Heavy: %s\n%s\n\n" % [d.skill_name, d.skill_about] if d.has("skill") else "", d.special_name, d.about, d.ults[choice][0], d.ults[choice][1]]
+		infos[i].text = "%s  %s%s\n%s\n\n%sSpecial: %s\n%s\n\nUltimate: %s\n%s" % [full, d.name, "  ✓" if locked[i] else "", d["class"], "Heavy: %s\n%s\n\n" % [d.skill_name, d.skill_about] if d.has("skill") else "", d.special_name, d.about, d.ults[choice][0], d.ults[choice][1]]
 		if d.ults.size() > 1:
 			infos[i].text += "\n(%d of %d, up/down to change)" % [choice + 1, d.ults.size()]
 		var together: bool = picks[0] == picks[1]
@@ -355,6 +357,8 @@ func start_match(shared := {}) -> void:
 	controls[1].level = level if mode != "arcade" else clampi(level - 1 + beaten / 3, 0, 2)   # gets harder
 	hud = Hud.new()
 	hud.you = online.net.me if mode == "online" else -1
+	if mode == "online":
+		hud.players = online.names
 	ui.add_child(hud)
 	hud.setup(duel, faces)
 	hud.overlay.alone = [mode != "versus", false] if mode != "online" else [hud.you == 0, hud.you == 1]
