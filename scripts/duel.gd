@@ -15,6 +15,7 @@ const LOGO_FALL := 16
 const VOLLEY := 8
 const PROGRAMS := ["gcc", "bash", "sed", "grep", "awk", "tar", "make", "emacs", "ls", "cat", "nano", "wget", "gdb", "diff"]
 const GPL := {"damage": 30, "stun": 45, "push": Vector2(5, 9), "no_meter": true}
+const HIT_GLOW := Color(1, 0.4, 0.25)   # not white: Kiki already is
 const BUTTON_COLORS := {"light": Color(0.35, 0.6, 1), "heavy": Color(1, 0.85, 0.2), "jump": Color(0.4, 0.9, 0.4)}
 
 var fighters := []
@@ -287,6 +288,7 @@ func strike(victim: Fighter, m: Dictionary, dir: int, unblockable := false, dire
 		freeze = mini(3 + m.damage / 2, 12)
 		shake = maxf(shake, m.damage * 0.013)
 		sound.emit("heavy" if m.damage >= 9 else "hit")
+		victim.glow(HIT_GLOW)
 		burst(at, Color(1, 0.85, 0.3), 8 + m.damage / 2, 1.0 + m.damage * 0.04)
 		var who := 1 - fighters.find(victim)
 		if victim.combo > 1:

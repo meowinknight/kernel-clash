@@ -58,6 +58,7 @@ var buffer_age := 0
 var buffered_y := 0.0   # up or down held with that button
 var buffered_x := 0.0
 var since_jump := 99
+var flash_color := Color.WHITE   # only for show
 var tint := Color(1, 1, 1, 0)   # covers the whole model: the training dummy's combo colour
 var evade := EVADE_TIME # full: dash gets out of a stun
 var charges := 0        # uses of the skill left before landing
@@ -551,6 +552,12 @@ func take(m: Dictionary, dir: int) -> String:
 	enter("ko" if hp == 0 else "hit")
 	return "hit"
 
+# Light the model up right away: draw() is not called while a hit freezes the fight.
+func glow(color: Color) -> void:
+	flash_color = color
+	rig.flash = 0.75
+	rig.overlay.albedo_color = Color(color, rig.flash)
+
 # Wilber's special. Returns where he was before.
 func undo() -> Vector2:
 	var from := pos
@@ -575,6 +582,8 @@ func respawn(damage: int) -> void:
 
 func draw() -> void:
 	position = Vector3(pos.x, pos.y, depth)
+	if rig.flash <= 0.0:
+		flash_color = Color.WHITE
 	# Turn a little towards the camera so faces stay readable.
 	rig.rotation.y = lerp_angle(rig.rotation.y, facing * deg_to_rad(66), 0.3)
 	rig.visible = not hidden and (invuln < 10 or (invuln / 4) % 2 == 0)
@@ -606,10 +615,11 @@ func draw() -> void:
 		"dizzy", "ko", "win":
 			p = state
 			speed = 0.15
-	rig.overlay.albedo_color = Color(paint_color if paint > 0 else Color.WHITE, 0)
+	rig.overlay.albedo_color = Color(paint_color if paint > 0 else flash_color, 0)
 	if paint > 0:
 		rig.flash = maxf(rig.flash, 0.6 * clampf(paint / 30.0, 0, 1))
 	var walk := clampf((vel.length() if depth != 0.0 else absf(vel.x)) / info.speed, 0, 1) if (state == "free" and grounded) or depth != 0.0 else 0.0
 	rig.pose(p, speed, clock, walk)
 	if tint.a > 0.0:
-		rig.overlay.albedo_color = tint
+		var lit := rig.flash if paint == 0 else 0.0   # a new hit shows through the combo colour
+		rig.overlay.albedo_color = tint.lerp(Color(flash_color, 0.85), lit)
