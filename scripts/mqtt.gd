@@ -3,10 +3,12 @@ class_name Mqtt
 # Call poll() often. It reconnects by itself and subscribes again.
 
 signal message(topic: String, data: PackedByteArray)
+signal changed(what: String)
 
 const PORT := 8883
 const RETRY := 5000          # ms to wait after a failure
-const PATIENCE := 30000      # ms a connection may take
+const PATIENCE := 15000      # ms each step of connecting may take
+const KNOCK := 3000          # ms for one address to answer; then the next one is tried
 const ALIVE := 25000         # ms between keep-alive pings
 const BIGGEST := 8192        # anything longer is not ours
 
@@ -15,6 +17,7 @@ var state := "wait"          # wait, resolve, tcp, tls, hello, ready
 var since := 0               # when this state began
 var retry_at := 0
 var lookup := -1
+var addresses := []          # not tried yet
 var tcp: StreamPeerTCP
 var tls: StreamPeerTLS
 var inbox := PackedByteArray()
@@ -44,6 +47,7 @@ func close() -> void:
 	inbox.clear()
 
 func fail() -> void:
+	changed.emit("failed during " + state)
 	close()
 	retry_at = Time.get_ticks_msec() + RETRY
 	go("wait")
@@ -60,14 +64,12 @@ func poll() -> void:
 		"resolve":
 			var s := IP.get_resolve_item_status(lookup)
 			if s == IP.RESOLVER_STATUS_DONE:
-				var address := IP.get_resolve_item_address(lookup)
+				addresses = IP.get_resolve_item_addresses(lookup)
+				# IPv4 first: IPv6 is often there but leads nowhere.
+				addresses = addresses.filter(func(a): return "." in a) + addresses.filter(func(a): return "." not in a)
 				IP.erase_resolve_item(lookup)
 				lookup = -1
-				tcp = StreamPeerTCP.new()
-				if tcp.connect_to_host(address, PORT) != OK:
-					fail()
-				else:
-					go("tcp")
+				knock()
 			elif s != IP.RESOLVER_STATUS_WAITING:
 				fail()
 		"tcp":
@@ -78,8 +80,8 @@ func poll() -> void:
 					fail()
 				else:
 					go("tls")
-			elif tcp.get_status() != StreamPeerTCP.STATUS_CONNECTING:
-				fail()
+			elif tcp.get_status() != StreamPeerTCP.STATUS_CONNECTING or now - since > KNOCK:
+				knock()
 		"tls":
 			tls.poll()
 			if tls.get_status() == StreamPeerTLS.STATUS_CONNECTED:
@@ -105,6 +107,17 @@ func poll() -> void:
 					put(0xC0, PackedByteArray())
 				if now - heard > ALIVE * 2:
 					fail()
+
+# Try the next address.
+func knock() -> void:
+	while not addresses.is_empty():
+		if tcp:
+			tcp.disconnect_from_host()
+		tcp = StreamPeerTCP.new()
+		if tcp.connect_to_host(addresses.pop_front(), PORT) == OK:
+			go("tcp")
+			return
+	fail()
 
 func subscribe(topic: String) -> void:
 	if topic not in topics:
@@ -161,6 +174,7 @@ func unpack() -> bool:
 			fail()
 			return false
 		go("ready")
+		changed.emit("ready")
 		last_ping = since
 		heard = since
 		for t in topics:

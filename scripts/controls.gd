@@ -29,6 +29,8 @@ func _init(player_slot: int) -> void:
 func pad() -> int:
 	if forced_pad >= 0:
 		return forced_pad
+	if not DisplayServer.window_is_focused():   # gamepads reach every window, also a second copy of the game
+		return -1
 	var pads := Input.get_connected_joypads()
 	return pads[slot] if slot < pads.size() else -1
 

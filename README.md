@@ -32,7 +32,11 @@ Built with **Godot 4.8** and models from [SuperTuxKart](https://supertuxkart.net
 
 ## Getting started
 
-You need **Godot 4.8** (the standard build, not .NET). Every asset the game uses is in this repository.
+**Just want to play?** Download the Linux build from the
+[releases page](https://github.com/meowinknight/kernel-clash/releases/latest), unpack it and run `kernel-clash.x86_64`.
+It needs a 64-bit PC with a graphics card that supports Vulkan. Godot is not needed.
+
+To run it from the source instead, you need **Godot 4.8** (the standard build, not .NET). Every asset the game uses is in this repository.
 
 ```sh
 git clone https://github.com/meowinknight/kernel-clash.git
@@ -440,7 +444,6 @@ them again.
 - Online play has no rollback, so distance is felt as input delay, and no relay for networks that block direct
   connections.
 - Controls can't be changed in the game.
-- Seven art and sound files still need a source and license; see below.
 
 ## Credits and licenses
 
@@ -449,6 +452,4 @@ not affiliated with SuperTuxKart or with the projects the mascots belong to.
 
 - [`CREDITS.md`](CREDITS.md) lists every model's authors and license: mostly CC BY-SA 3.0, one GPL, one public domain.
 - [`licenses/`](licenses) holds the full original notices.
-- **Not settled yet:** the source and license of six images in `art/` and of `audio/explosion.wav`. `CREDITS.md`
-  names them. They have to be cleared or replaced before the game is published.
 - **The code has no license yet.** Until one is chosen, nobody else has permission to reuse it.

@@ -164,6 +164,7 @@ func begin(info: Dictionary) -> void:
 	app.picks = info.picks.duplicate()
 	app.ult_picks = info.ults.duplicate()
 	app.start_match(info)
+	net.report("match %d on %s, delay %d" % [number, Maps.NAMES[info.map], info.delay])
 	note = Ui.label(app.ui, "", 26, Rect2(-400, 130, 800, 40))
 
 func send_start() -> void:
@@ -195,6 +196,7 @@ func run_fight() -> void:
 			step.note(duel.checksum())
 			if duel.phase == "match" and duel.phase_frame > 50:
 				stage = "after"
+				net.report("match over after %d frames, delay %d" % [step.frame, step.delay])
 				app.close_pause()
 				app.open_pause("")
 		note.text = "Waiting for the other player..." if step.stalled > 30 else ""
@@ -203,6 +205,7 @@ func run_fight() -> void:
 	step.write(b)
 	net.send(INPUT, b.data_array)
 	if step.split:
+		net.report("OUT OF SYNC at frame %d" % step.frame)
 		number += 1
 		go_select()
 		app.toast("The two games were no longer the same, so the match was stopped.")

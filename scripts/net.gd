@@ -68,8 +68,14 @@ func due(what: String, every: int) -> bool:
 	return true
 
 func go(to: String) -> void:
+	if to != state:
+		report(to)
 	state = to
 	since = now()
+
+# For the log. Never an address: people share their logs.
+func report(what: String) -> void:
+	print("[%7.1f] online: %s" % [now() / 1000.0, what])
 
 # ---- what the game calls ----
 
@@ -179,6 +185,7 @@ func connect_brokers(topics: Array) -> void:
 		for t in topics:
 			b.subscribe(root() + t)
 		b.message.connect(on_message)
+		b.changed.connect(func(s): report("%s %s" % [h, s]))
 		brokers.append(b)
 
 func drop_brokers() -> void:
@@ -234,6 +241,7 @@ func read_lobby(lobby: String, m: Dictionary) -> void:
 	var key := CryptoKey.new()
 	if not m.key.begins_with("-----BEGIN PUBLIC KEY-----") or m.key.length() > 1000 or key.load_from_string(m.key, true) != OK:
 		return
+	report("lobby found")
 	lobbies[lobby] = {"name": [int(n[0]), int(n[1])], "map": int(m.map), "sudo": m.get("sudo") == true, "key": key, "seen": now()}
 
 func read_join(m: Dictionary) -> void:
@@ -339,6 +347,8 @@ func read_stun(data: PackedByteArray) -> void:
 			b.seek(at + 2)
 			var port := b.get_u16() ^ (COOKIE >> 16)
 			var ip := b.get_u32() ^ COOKIE
+			if public.is_empty():
+				report("public address found")
 			public = ["%d.%d.%d.%d" % [ip >> 24, (ip >> 16) & 255, (ip >> 8) & 255, ip & 255], port]
 			return
 		at += size + posmod(-size, 4)
@@ -403,6 +413,7 @@ func read_udp() -> void:
 				rtt = took
 				heard = now()
 				go("linked")
+				report("connected directly, %d ms there and back" % rtt)
 				drop_brokers()
 				linked.emit()
 			else:
@@ -415,6 +426,7 @@ func read_udp() -> void:
 			heard = now()
 
 func give_up(why: String) -> void:
+	report("gave up: " + why)
 	if was_host:   # keep the lobby open for the next one
 		was_host = false
 		targets = []
@@ -424,5 +436,6 @@ func give_up(why: String) -> void:
 	failed.emit(why)
 
 func drop(why: String) -> void:
+	report(why)
 	leave()
 	lost.emit(why)

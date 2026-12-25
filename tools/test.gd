@@ -965,6 +965,15 @@ func online() -> void:
 	check("online: broken lobbies are ignored", n.lobbies.is_empty())
 	n.state = "off"
 
+	var m := Mqtt.new("nowhere")
+	m.addresses = ["127.0.0.1", "127.0.0.1"]   # nobody listens there
+	m.knock()
+	for i in 200:
+		if m.state != "wait":
+			m.poll()
+			OS.delay_msec(1)
+	check("online: a broker with only dead addresses is given up for now", m.state == "wait" and m.addresses.is_empty() and m.retry_at > Time.get_ticks_msec())
+
 	# ---- two apps ----
 	var apps := []
 	for i in 2:
