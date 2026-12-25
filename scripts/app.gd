@@ -179,7 +179,7 @@ func fixed(s: String) -> Callable:
 func show_title() -> void:
 	online.close()
 	change("title")
-	sfx.song("music_menu")
+	sfx.song(Sfx.MENU_SONG)
 	var pair := range(Roster.ORDER.size())
 	pair.shuffle()
 	stand(0, Roster.ORDER[pair[0]], 0.7, 0.55)
@@ -219,7 +219,7 @@ func show_howto() -> void:
 func show_select(new_mode: String) -> void:
 	mode = new_mode
 	change("select")
-	sfx.song("music_menu")
+	sfx.song(Sfx.MENU_SONG)
 	controls[1].split = true
 	controls[0].split = mode == "versus"
 	locked = [false, false]
@@ -343,12 +343,13 @@ func toast(text: String) -> void:
 func start_match(shared := {}) -> void:
 	var ids := [Roster.ORDER[picks[0]], Roster.ORDER[picks[1]]]
 	change("fight")
-	sfx.song("music_fight")
 	duel = Duel.new()
 	duel.training = mode == "training"
 	duel.pickups = shared.get("sudo", pickups)
 	duel.match_seed = shared.get("seed", 0)
-	duel.arena = Maps.make(Maps.NAMES[shared.map] if shared else MAPS[map] if map < Maps.NAMES.size() and mode != "arcade" else Maps.NAMES[randi() % Maps.NAMES.size()])
+	var place: String = (Maps.NAMES[shared.map] if shared else MAPS[map] if map < Maps.NAMES.size() and mode != "arcade" else Maps.NAMES[randi() % Maps.NAMES.size()])
+	duel.arena = Maps.make(place)
+	sfx.song(Maps.SONGS[place])
 	stage.show_arena(duel.arena)
 	duel.sound.connect(sfx.play)
 	stage.island.add_child(duel)

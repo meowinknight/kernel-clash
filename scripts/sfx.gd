@@ -1,7 +1,12 @@
 class_name Sfx
 extends Node
-# Plays the sounds in audio/ and loops the music. Names without a file there stay silent:
+# Plays the sounds in audio/ and loops the songs in music/. Names without a file there stay silent:
 # the generated sounds are switched off for now and wait in unused/audio/.
+
+const MENU_SONG := "character_selection"
+# In dB. The songs were mastered differently; this makes them about equally loud.
+const SONGS := {"character_selection": -6.0, "free_software_song": -13.0, "urban_battle": -9.0, "heavy_boss_battle": -9.0,
+	"heat_battle": -9.0, "hard_battle": -8.5, "cynic_battle": -10.0, "heavy_battle": -9.0}
 
 var music := AudioStreamPlayer.new()
 var pool := []
@@ -33,17 +38,18 @@ func play(id: String) -> void:
 			p.play()
 			return
 
+static func has_song(id: String) -> bool:
+	return ResourceLoader.exists("res://music/%s.ogg" % id)
+
 func song(id: String) -> void:
 	if playing == id:
 		return
 	playing = id
-	if not has(id):
+	if not has_song(id):
 		music.stop()
 		return
-	var s: AudioStreamWAV = load("res://audio/%s.wav" % id)
-	s.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	s.loop_begin = 0
-	s.loop_end = int(s.get_length() * s.mix_rate)
+	var s: AudioStreamOggVorbis = load("res://music/%s.ogg" % id)
+	s.loop = true
 	music.stream = s
-	music.volume_db = -9
+	music.volume_db = SONGS.get(id, -9.0)
 	music.play()

@@ -90,7 +90,7 @@ func tell(kind: int, values: Array) -> void:
 func show_lobbies(message := "") -> void:
 	close()
 	app.change("lobbies")
-	app.sfx.song("music_menu")
+	app.sfx.song(Sfx.MENU_SONG)
 	Ui.label(app.ui, "Play online", 56, Rect2(84, 24, 700, 76), Vector2.ZERO, HORIZONTAL_ALIGNMENT_LEFT)
 	note = Ui.label(app.ui, message, 20, Rect2(520, 112, 660, 130), Vector2.ZERO, HORIZONTAL_ALIGNMENT_LEFT)
 	note.vertical_alignment = VERTICAL_ALIGNMENT_TOP

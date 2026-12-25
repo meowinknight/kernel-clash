@@ -6,7 +6,7 @@ Built with **Godot 4.8** and models from [SuperTuxKart](https://supertuxkart.net
 ![Four moments from the game: a brush stroke, a kernel panic, unread messages and popup windows](docs/hero.jpg)
 
 > **Status: prototype.** The name is a working title. The gray look and the plain menus are on purpose: moves,
-> fighters and maps come first. Almost all sounds are switched off for now.
+> fighters and maps come first. Almost all sound effects are switched off for now; the music is on.
 
 - 10 fighters in 7 classes, each with a special and an ultimate that fit who they are
 - 7 maps with their own layout and their own way to hurt you
@@ -375,7 +375,7 @@ Controls ──> command dictionaries ──> Duel.tick()
 | `scripts/stage.gd`, `tty.gd`, `boot.gd` | The scene around a map, the log behind it, TTY3 |
 | `scripts/overlay.gd`, `hud.gd`, `ui.gd` | Popups and paint, the bars, plain menu parts |
 | `scripts/app.gd` | Menus, the camera, starting matches |
-| `scripts/sfx.gd` | Plays whatever sounds exist in `audio/` |
+| `scripts/sfx.gd` | Plays whatever sounds exist in `audio/`, and the songs in `music/` |
 | `characters/` | Models, and `characters.json`, which names the bones used for each |
 | `unused/` | A decorated stage and the generated sounds, not loaded by the game |
 
@@ -436,6 +436,11 @@ Put a `.wav` with the right name in `audio/` and it plays. The names are the one
 `cue.emit()`. A full set of generated sounds and two music loops waits in `unused/audio/`; `tools/make_audio.py` makes
 them again.
 
+### Changing the music
+
+Songs are `.ogg` files in `music/`. `SONGS` in `scripts/maps.gd` says which map plays which, and `SONGS` in `scripts/sfx.gd`
+how loud each is. Only use songs whose license allows it, and add them to `CREDITS.md`.
+
 ## Tools and tests
 
 | Command | What it does |
@@ -452,7 +457,7 @@ them again.
 
 - Balance is a first guess, based mostly on the CPU playing itself.
 - The Windows build was only tried with Proton, and it is not signed.
-- Only the Portage explosion has a sound.
+- Only the Portage explosion has a sound effect.
 - Online play has no rollback, so distance is felt as input delay, and no relay for networks that block direct
   connections.
 - Controls can't be changed in the game.
@@ -462,6 +467,8 @@ them again.
 The characters are existing free-software mascots, using openly licensed models from SuperTuxKart. This project is
 not affiliated with SuperTuxKart or with the projects the mascots belong to.
 
-- [`CREDITS.md`](CREDITS.md) lists every model's authors and license: mostly CC BY-SA 3.0, one GPL, one public domain.
+- The songs are CC0, except the Free Software Song by Jono Bacon, which is CC BY-SA 2.0.
+- [`CREDITS.md`](CREDITS.md) lists every song, and every model's authors and license. The models are mostly CC BY-SA 3.0,
+  with one GPL and one public domain.
 - [`licenses/`](licenses) holds the full original notices.
 - **The code has no license yet.** Until one is chosen, nobody else has permission to reuse it.

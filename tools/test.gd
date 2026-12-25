@@ -56,6 +56,7 @@ func _ready() -> void:
 	print("FAILED: %d" % failed)
 	if d:
 		d.free()
+	await get_tree().create_timer(0.3).timeout   # music needs a moment to stop
 	get_tree().quit(mini(failed, 1))
 
 func rules() -> void:
@@ -647,7 +648,9 @@ func rules() -> void:
 	b.pos.x = em.spot + (em.package[1] / 2 + 1.2) * (1 if em.spot < 0 else -1)
 	while em.state == "build": run(1, {"block": true})
 	check("emerge: a failed build launches you, even blocking", a.hp == 86 and a.vel.y > 8 and b.hp == 100)
-	check("sound: a failed build plays the explosion, the rest is off", heard.count("explosion") == 1 and Sfx.has("explosion") and not Sfx.has("hit") and not Sfx.has("music_fight"))
+	check("sound: a failed build plays the explosion, the rest is off", heard.count("explosion") == 1 and Sfx.has("explosion") and not Sfx.has("hit"))
+	var songs := Maps.NAMES.map(func(m): return Maps.SONGS.get(m, "")) + [Sfx.MENU_SONG]
+	check("music: every map and the menu have a song %s" % [songs.filter(func(s): return not Sfx.has_song(s))], songs.all(func(s): return Sfx.has_song(s) and Sfx.SONGS.has(s)))
 	check("emerge: a failed build leaves no block", not em.solid().has_area())
 	var fails := 0
 	for i in 4000:
