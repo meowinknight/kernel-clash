@@ -64,6 +64,10 @@
     2
    ]
   ],
+  "parents": {
+   "Hand.L": "Arm3.L",
+   "Hand.R": "Arm3.R"
+  },
   "tips": [
    "Feet.L",
    "Feet.R"
