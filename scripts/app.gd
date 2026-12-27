@@ -41,6 +41,7 @@ var online := Online.new(self)
 var dummy := Dummy.new()
 var tutorial := Tutorial.new()
 var updater := Updater.new()
+var news: Label          # above the fighters of the title menu: there is an update
 var leave := Callable()  # what the back button does in the current menu
 var sheet: Control       # the page of the options that is open
 var asking := {}         # the options wait for a key or button: {who, action, pad}
@@ -49,10 +50,11 @@ var said: Label          # what the last change did
 func _ready() -> void:
 	updater.changed.connect(func():
 		if screen == "title":
-			paint_menu())
+			paint_menu()
+			news.text = updater.news())
 	updater.said.connect(func(text):
-		if screen == "title":
-			toast(text, 40))
+		if screen in ["title", "lobbies"]:
+			toast(text, 660))
 	add_child(updater)
 	Engine.physics_ticks_per_second = 60
 	add_child(stage)
@@ -221,6 +223,9 @@ func show_title() -> void:
 	stand(0, Roster.ORDER[pair[0]], 0.7, 0.55)
 	stand(1, Roster.ORDER[pair[1]], 2.7, -0.35)
 	Ui.label(ui, "Kernel Clash", 56, Rect2(84, 34, 600, 80), Vector2.ZERO, HORIZONTAL_ALIGNMENT_LEFT)
+	news = Ui.label(ui, updater.news(), 30, Rect2(-730, 22, 700, 96), Vector2(1, 0), HORIZONTAL_ALIGNMENT_CENTER, Color(1, 0.85, 0.3))
+	news.add_theme_constant_override("outline_size", 8)
+	news.add_theme_color_override("font_outline_color", Ui.INK)
 	menu(ui, [
 		[fixed("Fight the CPU"), func(): show_select("cpu")],
 		[fixed("Arcade: fight everyone"), func(): show_select("arcade")],

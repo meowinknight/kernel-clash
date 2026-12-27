@@ -51,6 +51,7 @@ var clock := 0
 var rules := USUAL.duplicate()   # of our own lobby
 var playing_by := USUAL.duplicate()   # of the lobby we are in
 var code := ""          # of our own lobby; not saved
+var tip: Label          # below that, on the waiting screen
 var banner: Label       # says that the lobby is open, while warming up
 
 func _init(the_app) -> void:
@@ -136,7 +137,7 @@ func show_lobbies(message := "") -> void:
 	app.change("lobbies")
 	app.sfx.song(Sfx.MENU_SONG)
 	Ui.label(app.ui, "Play online", 56, Rect2(84, 24, 700, 76), Vector2.ZERO, HORIZONTAL_ALIGNMENT_LEFT)
-	note = Ui.label(app.ui, message, 20, Rect2(520, 112, 660, 130), Vector2.ZERO, HORIZONTAL_ALIGNMENT_LEFT)
+	note = Ui.label(app.ui, message, 20, Rect2(520, 112, 660, 90), Vector2.ZERO, HORIZONTAL_ALIGNMENT_LEFT)
 	note.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	note.set_meta("message", message)
 	boxes = null
@@ -147,9 +148,17 @@ func show_lobbies(message := "") -> void:
 func refresh_list() -> void:
 	var ids: Array = net.lobbies.keys().slice(0, LISTED)
 	var state := "Open lobbies" if not ids.is_empty() else ("Connecting..." if net.searching() else "No open lobbies right now. Host one!")
-	if state + str(ids) == shown:
+	var newer: int = net.others.values().filter(func(o): return o.newer).size()
+	var older: int = net.others.size() - newer
+	var up: Updater = app.updater
+	if newer > 0:
+		up.look_again(Updater.SOON)
+	var offer: bool = up.news() != "" or (newer > 0 and not up.installed())
+	var now: String = state + str(ids) + str([newer, older, offer, up.row() if offer else ""])
+	if now == shown:
 		return
-	shown = state + str(ids)
+	shown = now
+	var on_offer: bool = app.cursor < app.items.size() and app.items[app.cursor].has("offer")
 	var chosen = app.items[app.cursor].get("lobby") if app.cursor < app.items.size() else null
 	var was: int = app.cursor
 	if boxes:
@@ -170,7 +179,18 @@ func refresh_list() -> void:
 	app.menu(boxes, rows, 384, 84, Vector2.ZERO, 1110, 52, true)
 	for i in ids.size():
 		app.items[4 + i].lobby = ids[i]
-	app.cursor = was if was < 4 else 4 + maxi(ids.find(chosen), 0)
+	var about_others := []
+	if newer > 0:
+		about_others.append("%s on a newer version. Update to join!" % ("1 lobby is" if newer == 1 else "%d lobbies are" % newer))
+	elif offer:
+		about_others.append("There is a new version. People who have it may not see you.")
+	if older > 0:
+		about_others.append("%s on an older version and can't be joined." % ("1 lobby is" if older == 1 else "%d lobbies are" % older))
+	Ui.label(boxes, "\n".join(about_others), 20, Rect2(520, 206, 680, 56), Vector2.ZERO, HORIZONTAL_ALIGNMENT_LEFT, Color(1, 0.85, 0.3) if newer > 0 or offer else Ui.LIGHT)
+	if offer:
+		app.menu(boxes, [[up.row, up.press] if up.installed() else [app.fixed("Get the newest version"), func(): OS.shell_open(Updater.PAGE)]], 270, 520, Vector2.ZERO, 420, 56, true)
+		app.items.back().offer = true
+	app.cursor = app.items.size() - 1 if on_offer and offer else was if was < 4 else 4 + maxi(ids.find(chosen), 0)
 	app.cursor = mini(app.cursor, app.items.size() - 1)
 	app.paint_menu()
 
@@ -216,7 +236,7 @@ func show_waiting() -> void:
 	app.sfx.song(Sfx.MENU_SONG)
 	Ui.label(app.ui, "Lobby open", 56, Rect2(-560, 70, 1120, 80))
 	note = Ui.label(app.ui, "", 24, Rect2(-560, 160, 1120, 130))
-	Ui.label(app.ui, "Warm up while you wait. The lobby stays open, and the match starts as soon as someone joins.", 20, Rect2(-480, 300, 960, 40), Vector2(0.5, 0), HORIZONTAL_ALIGNMENT_CENTER, Ui.LIGHT)
+	tip = Ui.label(app.ui, "Warm up while you wait. The lobby stays open, and the match starts as soon as someone joins.", 20, Rect2(-480, 300, 960, 40), Vector2(0.5, 0), HORIZONTAL_ALIGNMENT_CENTER, Ui.LIGHT)
 	app.menu(app.ui, [[app.fixed("Training"), func(): app.show_select("training")], [app.fixed("Fight the CPU"), func(): app.show_select("cpu")],
 		[app.fixed("Close the lobby"), show_setup]], 360, -200, Vector2(0.5, 0))
 
@@ -258,6 +278,9 @@ func run() -> void:
 				app.run_menu(app.both_menus())
 		"waiting":
 			if net.state == "host":
+				if app.updater.waiting():
+					tip.text = "Update %s is here! People who have it may not see this lobby. Get it in the main menu." % app.updater.found.version
+					tip.add_theme_color_override("font_color", Color(1, 0.85, 0.3))
 				note.text = "%s   |   %s%s\n%s" % [net.name, about(rules), "\nCode: " + code if code != "" else "",
 					"Connecting to the lobby list..." if net.searching() else "Waiting for someone to join"]
 			elif net.state == "punch":

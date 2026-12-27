@@ -17,9 +17,9 @@ const GAME := {"Linux": "kernel-clash.x86_64", "Windows": "kernel-clash.exe"}   
 const STAGE := ".update"      # the folder for the new files
 const OLD := ".old"           # what is added to the name of the game it replaces
 const BIGGEST := 600000000    # bytes, unpacked
-const AGAIN := 300.0          # seconds until it looks again by itself; GitHub allows 60 an hour
-const AGAIN_OFFLINE := 60.0
-const SOON := 60.0            # the same when somebody comes back to the title menu
+const AGAIN := 60.0           # seconds until it looks again by itself
+const AGAIN_OFFLINE := 20.0
+const SOON := 10.0            # the same when somebody comes back to the title menu
 
 var state := "idle"           # idle, checking, newest, offline, found, loading, unpacking, ready
 var found := {}               # {version, url, size, hash}
@@ -63,6 +63,14 @@ func row() -> String:
 		"ready": return "Restart into %s" % found.version
 	return "Version %s" % version()
 
+# The same for the big text in the title menu: only when there is an update.
+func news() -> String:
+	match state:
+		"found": return "Update %s is here!\nGet it with \"%s\" in the menu" % [found.version, row()]
+		"loading", "unpacking": return "Getting update %s\n%s" % [found.version, row()]
+		"ready": return "Update %s is ready!\nChoose \"%s\" in the menu" % [found.version, row()]
+	return ""
+
 func waiting() -> bool:
 	return state in ["found", "ready"]
 
@@ -76,23 +84,51 @@ func press() -> void:
 		"ready": restart()
 
 func turn(to: String, why := "") -> void:
+	if to != state and to != "checking":   # for the log
+		print("[%7.1f] update: %s %s" % [Time.get_ticks_msec() / 1000.0, to, found.get("version", "")])
 	state = to
 	changed.emit()
 	if why != "":
 		said.emit(why)
 
 func ask(url: String, file := "") -> Array:
-	request = HTTPRequest.new()
-	request.timeout = 8.0 if file == "" else 0.0
-	request.download_file = file
-	request.body_size_limit = 2000000 if file == "" else BIGGEST
-	add_child(request)
+	var r := HTTPRequest.new()
+	r.timeout = 8.0 if file == "" else 0.0
+	r.download_file = file
+	r.body_size_limit = 2000000 if file == "" else BIGGEST
+	add_child(r)
+	if file != "":
+		request = r
 	var answer := [HTTPRequest.RESULT_CANT_CONNECT, 0, [], PackedByteArray()]
-	if request.request(url, HEADERS) == OK:
-		answer = await request.request_completed
-	request.queue_free()
-	request = null
+	if r.request(url, HEADERS) == OK:
+		answer = await r.request_completed
+	r.queue_free()
+	if file != "":
+		request = null
 	return answer
+
+# The version of the newest release, or "". The page of the newest release leads on to the one with its
+# tag. Unlike the API it may be asked often: that one stops answering after 60 times an hour, and
+# everybody behind the same internet address shares those.
+func peek() -> String:
+	var r := HTTPRequest.new()
+	r.timeout = 8.0
+	r.max_redirects = 0
+	add_child(r)
+	var answer := []
+	if r.request(PAGE, HEADERS.slice(0, 1), HTTPClient.METHOD_HEAD) == OK:
+		answer = await r.request_completed
+	r.queue_free()
+	return tag(answer[2]) if answer.size() > 2 else ""
+
+static func tag(headers: PackedStringArray) -> String:
+	for h in headers:
+		if h.to_lower().begins_with("location:"):
+			var v := h.get_slice("/releases/tag/", 1).strip_edges() if h.contains("/" + REPO + "/releases/tag/") else ""
+			var number := v.trim_prefix("v")
+			if number != "" and number.length() < 20 and Array(number.split(".")).all(func(p): return p.is_valid_int()):
+				return number
+	return ""
 
 # quiet: by itself while the game runs. The row only changes when there is something to say.
 func check(quiet := false) -> void:
@@ -101,15 +137,31 @@ func check(quiet := false) -> void:
 	if looking:   # the answer to that will do
 		return
 	looking = true
-	var answer := await ask(API)
+	var there := await peek()
+	var answer := []
+	var known: bool = there != "" and (not newer(there, version()) or found.get("version") == there)
+	if not known:   # something new, or the page did not answer
+		answer = await ask(API)
 	looking = false
 	since = 0.0
-	if answer[0] != HTTPRequest.RESULT_SUCCESS or answer[1] != 200:
-		if state != "newest":
-			turn("offline")
-		return
-	found = read(answer[3].get_string_from_utf8(), OS.get_name())
-	turn("found" if not found.is_empty() and newer(found.version, version()) else "newest")
+	if state not in ["idle", "checking", "newest", "offline", "found"]:
+		return   # an update is being installed already
+	if known:
+		turn("found" if newer(there, version()) else "newest")
+	elif answer[0] == HTTPRequest.RESULT_SUCCESS and answer[1] == 200:
+		var got := read(answer[3].get_string_from_utf8(), OS.get_name())
+		if not got.is_empty() and newer(got.version, version()):
+			found = got
+			turn("found")
+		else:   # or its files are still on their way to GitHub
+			turn("newest" if found.is_empty() else "found")
+	elif there != "":   # no details now, but there is one
+		found = {"version": there, "url": "", "size": 0, "hash": ""}
+		turn("found")
+	elif not found.is_empty():
+		turn("found")
+	elif state != "newest":
+		turn("offline")
 
 # What GitHub says about the newest release, or {} when there is nothing for this system.
 static func read(text: String, system: String) -> Dictionary:
@@ -129,6 +181,15 @@ func load_it() -> void:
 	if not installed():
 		OS.shell_open(PAGE)
 		return
+	if found.url == "":   # GitHub did not give the details before
+		turn("checking")
+		var details := await ask(API)
+		var got := read(details[3].get_string_from_utf8(), OS.get_name())
+		if got.is_empty() or not newer(got.version, version()):
+			turn("found", "GitHub does not answer the game right now. Its page has the download too")
+			OS.shell_open(PAGE)
+			return
+		found = got
 	var stage := exe.get_base_dir().path_join(STAGE)
 	clean(exe)
 	if DirAccess.make_dir_absolute(stage) != OK:
@@ -154,12 +215,12 @@ func load_it() -> void:
 	turn("found" if wrong != "" else "ready", wrong)
 
 func look_again(after: float) -> void:
-	if state in ["newest", "offline"] and since >= after and not looking and installed():
+	if state in ["newest", "offline", "found"] and since >= after and not looking and installed():
 		check(true)
 
 func _process(dt: float) -> void:
 	since += dt
-	look_again(AGAIN if state == "newest" else AGAIN_OFFLINE)
+	look_again(AGAIN_OFFLINE if state == "offline" else AGAIN)
 	if state == "loading" and Engine.get_process_frames() % 15 == 0:
 		changed.emit()
 

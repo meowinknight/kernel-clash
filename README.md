@@ -65,8 +65,9 @@ Windows are set up; other systems need their own preset in `export_presets.cfg`.
 
 ### Updates
 
-From 0.4.0 on the game updates itself. When it starts, and every few minutes while it runs, it asks GitHub for the newest release, and the version row in the title
-menu says what came of it. If there is a newer one, press that row to download it and once more to restart into it; closing the
+From 0.4.0 on the game updates itself. When it starts, and every minute while it runs, it asks GitHub for the newest release. If
+there is a newer one, a yellow text above the fighters in the title menu says so. The version row of the menu always shows how
+it stands: press that row to download it and once more to restart into it; closing the
 game instead installs it too. Without internet nothing happens, and the row can be pressed to look again. Nothing about you or
 the game is sent. For a release, `config/version` in `project.godot` has to be the same as its tag (`v0.4.0` for `0.4.0`), and
 the two packed files keep their names.
@@ -422,6 +423,7 @@ between the two players.
 
 - **Only inputs are sent.** Both computers play the same match from the same seed. They compare notes twice a second, and
   the match stops if they ever differ.
+- **Other versions.** The lobby screen says how many lobbies are on a newer or older version, and offers the update.
 - **Input delay.** Your own buttons act a few frames later (2 to 12, depending on the connection), so that both sides see
   the same thing. A far-away opponent means more delay.
 - **Addresses.** As in any direct connection, you and your opponent can see each other's IP address. The lobby list never

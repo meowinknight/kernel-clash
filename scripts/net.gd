@@ -14,6 +14,7 @@ signal lost(why: String)
 signal packet(kind: int, body: StreamPeerBuffer)
 
 const VERSION := 7                 # raise it when old and new games can't play together
+const HOME := "kernel-clash-game/"
 const BROKERS := ["broker.emqx.io", "broker.hivemq.com"]
 const STUN := [["stun.cloudflare.com", 3478], ["stun.l.google.com", 19302]]   # they tell us our public address
 const COOKIE := 0x2112A442
@@ -37,6 +38,7 @@ var me := 0                        # 0 hosts, 1 joined
 var name := ""                     # ours
 var them := "Player"               # theirs
 var lobbies := {}                  # id: {"name", "rules", "locked", "key", "seen"}
+var others := {}                   # lobbies of other versions of the game, id: {"newer", "seen"}
 var code := ""                     # hosting: what others have to know to join. Joining: what we say
 var tried := -9999                     # when somebody last came with a wrong one
 var rtt := 0.0                     # ms there and back
@@ -63,7 +65,7 @@ var was_host := false
 static func build() -> String:
 	return "%d-%x" % [VERSION, hash(var_to_str(Roster.DATA))]
 
-func root() -> String: return "kernel-clash-game/%s/" % build()
+func root() -> String: return HOME + build() + "/"
 func now() -> int: return Time.get_ticks_msec()
 
 func due(what: String, every: int) -> bool:
@@ -89,6 +91,8 @@ func browse() -> void:
 	go("browse")
 	id = crypto.generate_random_bytes(8).hex_encode()
 	connect_brokers(["lobby/+", "answer/" + id])
+	for b in brokers:
+		b.subscribe(HOME + "+/lobby/+")   # those of other versions, to tell people about them
 	open_udp()
 
 # rules: see Online.RULES. The code itself is never announced, only that there is one.
@@ -98,7 +102,7 @@ func host(rules: Dictionary, password := "") -> void:
 	go("host")
 	id = crypto.generate_random_bytes(8).hex_encode()
 	code = password
-	card = {"id": id, "name": name, "rules": rules, "locked": code != ""}
+	card = {"id": id, "name": name, "rules": rules, "locked": code != "", "version": Updater.version()}
 	connect_brokers(["join/" + id])
 	open_udp()
 	rsa_task = WorkerThreadPool.add_task(func(): rsa = crypto.generate_rsa(2048))
@@ -134,6 +138,7 @@ func leave() -> void:
 			IP.erase_resolve_item(lookups[k])
 	lookups = {}
 	lobbies = {}
+	others = {}
 	last = {}
 	public = []
 	targets = []
@@ -155,6 +160,9 @@ func poll() -> void:
 			for k in lobbies.keys():
 				if now() - lobbies[k].seen > STALE:
 					lobbies.erase(k)
+			for k in others.keys():
+				if now() - others[k].seen > STALE:
+					others.erase(k)
 		"host":
 			ask_public()
 			if rsa_task >= 0 and WorkerThreadPool.is_task_completed(rsa_task):
@@ -217,7 +225,11 @@ func announce(closed: bool) -> void:
 # Anyone can write to a public broker, so nothing in a message is trusted.
 func on_message(topic: String, data: PackedByteArray) -> void:
 	var m = parse(data.get_string_from_utf8())
-	if not m is Dictionary or not topic.begins_with(root()):
+	if not m is Dictionary:
+		return
+	if not topic.begins_with(root()):
+		if state == "browse":
+			read_other(topic.trim_prefix(HOME).split("/"), m)
 		return
 	var part := topic.trim_prefix(root()).split("/")
 	if part.size() != 2:
@@ -236,6 +248,21 @@ func on_message(topic: String, data: PackedByteArray) -> void:
 					punch(list)
 				elif list is Dictionary and list.get("no") == "code":
 					give_up("That is not the code of this lobby." if code != "" else "This lobby needs a code.")
+
+# A lobby we can't join. All we want to know is which of the two games is the older one.
+func read_other(part: PackedStringArray, m: Dictionary) -> void:
+	if part.size() != 3 or part[1] != "lobby" or part[2].length() != 16 or not part[2].is_valid_hex_number():
+		return
+	if m.get("closed") == true:
+		others.erase(part[2])
+		return
+	var number := part[0].get_slice("-", 0)
+	if not number.is_valid_int() or (others.size() >= 100 and not others.has(part[2])):
+		return
+	var newer := int(number) > VERSION
+	if int(number) == VERSION and m.get("version") is String:
+		newer = Updater.newer(m.version, Updater.version())
+	others[part[2]] = {"newer": newer, "seen": now()}
 
 func read_lobby(lobby: String, m: Dictionary) -> void:
 	if m.get("closed") == true:
