@@ -23,6 +23,8 @@ const STAGE_THICK := 1.6
 const DASH_FRAMES := 14
 const MAX_METER := 100.0
 const PAPER_GRAVITY := 0.72
+const STEER := 0.14           # how fast the paper plane turns by hand
+const STEER_FROM := 0.6       # and how far the stick has to be pushed for it
 const PAPER_PUSH := 1.3
 const PAPER_FPS := 12
 const NO_TELL := 9
@@ -90,6 +92,7 @@ var use_left := 0
 var built := 0          # how long the package he is compiling has been building
 var hold := false       # the special button is down
 var foe_at := Vector2.ZERO
+var steering := Vector2.ZERO   # the right stick, for the paper plane
 var flat := false       # a cardboard figure in Larry's paper world
 var spin := 0.0         # turning around like a card, only for show
 var looked := 1
@@ -120,6 +123,7 @@ var past := []
 var arena: Arena
 var floor: Arena.Floor  # the one stood on last
 var ending := ""        # what became of whoever was knocked out in the paper world
+var dumped := false     # turned into a core dump: nothing is left of them
 var flung := false      # lost the match: flies off the map, through everything
 var dropping := 0       # frames left of falling through thin platforms
 var clock := 0.0
@@ -151,6 +155,7 @@ func reset(x: float, face: int) -> void:
 	past.clear()
 	dropping = 0
 	flung = false
+	dumped = false
 	ending = ""
 	hidden = false
 	depth = 0.0
@@ -242,6 +247,7 @@ func step(cmd: Dictionary, foe: Fighter) -> void:
 	frame += 1
 	clock += DT
 	hold = cmd.get("hold", false)
+	steering = cmd.get("aim", Vector2.ZERO)
 	foe_at = foe.pos
 	use_left = maxi(use_left - 1, 0)
 	invuln = maxi(invuln - 1, 0)
@@ -619,7 +625,7 @@ func run_compile() -> void:
 
 # The moving part of Tux's, Xue's and Pidgin's skills. Returns true if the move is over.
 func run_skill() -> bool:
-	if move.has("glide"):   # Larry as a paper plane: a hop, then he turns towards the foe
+	if move.has("glide"):   # Larry as a paper plane: a hop, then he turns towards the foe, or where the stick points
 		if frame == move.startup:
 			vel = Vector2(facing * move.glide * 0.75, 5.5 if grounded else 2.0)
 			grounded = false
@@ -629,8 +635,10 @@ func run_skill() -> bool:
 				frame = move.startup + move.active
 				vel *= 0.4
 			else:
-				var want := angle_difference(Exact.angle(vel), Exact.angle(foe_at + Vector2(0, 0.7) - pos))
-				vel = Exact.turned(vel.normalized() * move.glide, clampf(want, -move.steer, move.steer))
+				var by_hand := steering.length() > STEER_FROM
+				var want := angle_difference(Exact.angle(vel), Exact.angle(steering if by_hand else foe_at + Vector2(0, 0.7) - pos))
+				var most: float = STEER if by_hand else move.steer
+				vel = Exact.turned(vel.normalized() * move.glide, clampf(want, -most, most))
 				if absf(vel.x) > 0.5:
 					facing = int(signf(vel.x))
 	if move.has("hop"):
@@ -837,7 +845,7 @@ func pace(speed: float, stepped: bool) -> float:
 	return 1.0 - pow(1.0 - speed, 60.0 / PAPER_FPS) if stepped else speed
 
 func draw() -> void:
-	visible = ending == ""
+	visible = ending == "" and not dumped
 	position = Vector3(pos.x, pos.y, depth)
 	scale = scale.lerp(Vector3(1.0, 0.3, 1.0) if rolled > 0 else (Vector3.ONE * 0.6 if held > 0 else Vector3.ONE), 0.25)
 	rotation.z = clock * 3.0 if held > 0 else 0.0

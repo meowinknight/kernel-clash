@@ -160,8 +160,9 @@ Falling off the map costs 20 health. You drop back in, and can't be hit for 1.5 
 
 ### The last hit
 
-The hit that ends a round knocks back much more than any other. The one that ends the match sends the loser off the map,
-through everything in the way, and what comes back up is a core dump.
+The hit that ends a round knocks back much more than any other. After the one that ends the match, the loser dumps core: right
+on the floor or platform they land on, or, if the hit would carry them off the map anyway, far out in the void, and what comes
+back up is the core dump.
 
 ## The fighters
 
@@ -272,7 +273,8 @@ The only flat one: the official drawing of Larry the Cow, cut out and moved like
 when hit, comes down slowly and gets knocked further than most.
 
 - **Light attack.** A headbutt.
-- **Paper plane.** Folds himself up, takes off and turns towards the foe. Once before landing.
+- **Paper plane.** Folds himself up, takes off and turns towards the foe. Hold the right stick to steer him yourself; on the
+  keyboard, up and down together with left and right. Once before landing.
 - **emerge.** Hold the button to compile, let go to throw. The longer it builds, the bigger the package and the damage: nano (4),
   git (6), python (9), gcc (13), firefox (17) and, after 2.2 seconds, qtwebengine (22). It comes down where the foe is.
   A hit fails the build. A parry sends the package back, a bit faster and for 3 more damage each time, as `-r1`, `-r2` and so on:

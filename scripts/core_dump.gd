@@ -1,6 +1,7 @@
 class_name CoreDump
 extends Node3D
-# Whoever loses the match and falls off comes back up as a column of random characters. Only for show.
+# Whoever loses the match turns into a column of random characters: on the floor they lie on, or from below when
+# they fell off. Only for show.
 
 const COUNT := 90
 const LASTS := 1.7        # seconds
@@ -9,18 +10,20 @@ const BOTTOM := -8.0
 var parts := []           # [label, start, speed, sideways, how far from the middle, spin]
 var age := 0.0
 
-static func make(parent: Node, x: float, color: Color) -> void:
+# floor_: the height it starts from, or Arena.NONE when there is only the void.
+static func make(parent: Node, x: float, color: Color, floor_: float) -> void:
 	if not Fx.enabled:
 		return
 	var c := CoreDump.new()
 	parent.add_child(c)
-	c.position = Vector3(x, BOTTOM, 0.2)
+	var low := floor_ == Arena.NONE
+	c.position = Vector3(x, BOTTOM if low else floor_ + 0.3, 0.2)
 	for i in COUNT:
 		var l: Label3D = Fx.glyph("0", color.lerp(Color.WHITE, randf() * 0.5))
 		c.add_child(l)
 		l.visible = false
 		var out := pow(randf(), 1.6)   # dense and fast in the middle
-		c.parts.append([l, randf() * 0.45, lerpf(23.0, 17.0, out) * randf_range(0.75, 1.1), [-1, 1][randi() % 2] * out, randf_range(0.6, 1.5), randf_range(-4, 4)])
+		c.parts.append([l, randf() * 0.45, lerpf(23.0, 17.0, out) * randf_range(0.75, 1.1) * (1.0 if low else 0.68), [-1, 1][randi() % 2] * out, randf_range(0.6, 1.5), randf_range(-4, 4)])
 
 func _process(dt: float) -> void:
 	age += dt

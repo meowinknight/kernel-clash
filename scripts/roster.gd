@@ -135,7 +135,7 @@ static var DATA := {
 		"special_name": "emerge", "about": "Hold to compile, let go to throw. The longer, the bigger.",
 		"light": light(5, 6, 1.25).merged({"pose": "headbutt"}, true), "heavy": heavy("mule", 12, 12, 1.5),
 		"weight": 1.3, "gravity": 0.72,
-		"skill_name": "Paper plane", "skill_about": "Folds himself up and flies at the foe.",
+		"skill_name": "Paper plane", "skill_about": "Folds himself up and flies at the foe. Steer with the right stick.",
 		"skill": {"tier": 2, "pose": "plane", "startup": 9, "active": 38, "recovery": 14, "damage": 9, "stun": 26, "push": Vector2(5, 4),
 			"box": Rect2(-0.45, 0.2, 1.1, 1.0), "glide": 11.0, "steer": 0.075, "charges": 1},
 		"special": {"pose": "emerge", "startup": 10, "active": 1, "recovery": 20, "compile": true, "cooldown": 110}},

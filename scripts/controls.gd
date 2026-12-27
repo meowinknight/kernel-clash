@@ -140,6 +140,8 @@ func human() -> Dictionary:
 	# aim steers Kiki's line: the right stick, or the movement keys.
 	var y := float(key(mine.up)) - float(key(mine.down))
 	var aim := Vector2(x, y) if p < 0 else Vector2(Input.get_joy_axis(p, JOY_AXIS_RIGHT_X), -Input.get_joy_axis(p, JOY_AXIS_RIGHT_Y))
+	if p < 0 and y == 0.0:   # walking keys alone are too weak to steer the paper plane: they are held anyway
+		aim *= 0.5
 	if p >= 0:
 		y -= Input.get_joy_axis(p, JOY_AXIS_LEFT_Y)
 		y += float(Input.is_joy_button_pressed(p, DPAD.up)) - float(Input.is_joy_button_pressed(p, DPAD.down))

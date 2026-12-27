@@ -92,7 +92,7 @@ func refresh() -> void:
 		"intro": text = "FINAL ROUND" if duel.wins == [1, 1] else "ROUND %d" % (duel.wins[0] + duel.wins[1] + 1)
 		"fight": text = "FIGHT!" if duel.phase_frame < 40 else ""
 		"over":
-			var leaving: bool = maxi(duel.wins[0], duel.wins[1]) >= 2 and duel.dump < Duel.DUMP_WAIT and duel.fighters.any(func(f): return f.flung)
+			var leaving: bool = duel.lost() != null and duel.dump < Duel.DUMP_WAIT and duel.fighters.any(func(f): return f.flung)
 			text = duel.last_result if not leaving or duel.phase_frame < 20 else ""   # do not cover the one who flies
 		"match": text = "%s WINS!" % duel.fighters[0 if duel.wins[0] > duel.wins[1] else 1].info.name
 	if text != last_banner:

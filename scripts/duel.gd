@@ -15,7 +15,11 @@ const LOGO_DELAY := 50       # frames the falling GPL logo follows its target
 const LOGO_FALL := 16
 const VOLLEY := 8
 const KO_PUSH := Vector2(15, 9)       # the last hit of a round
-const FINAL_PUSH := Vector2(20, 13)   # and of the match
+const FINAL_PUSH := Vector2(20, 13)   # and of the match, for who would fall off the map
+const LAST_PUSH := Vector2(8, 8)      # everybody else lands somewhere and dumps core there
+const SLIDE := 2.0                     # how far they slide after landing
+const LIE := 16                       # frames lying there before that
+const LIE_LONGEST := 110              # or after so many, whatever they are doing
 const DUMP_WAIT := 14                 # frames of nothing between the fall and the core dump
 const PROGRAMS := ["gcc", "bash", "sed", "grep", "awk", "tar", "make", "emacs", "ls", "cat", "nano", "wget", "gdb", "diff"]
 const GPL := {"damage": 30, "stun": 45, "push": Vector2(5, 9), "no_meter": true}
@@ -55,6 +59,7 @@ var next_map := ""
 var endings := []       # of the paper world, those not seen yet
 var arena: Arena        # the map; set before setup(), otherwise the plain one
 var cmds := [{}, {}]
+var lying := 0            # frames the loser of the match has been lying still
 var dump := -1          # frames since the loser of the match fell off, or -1
 var boot := -1.0       # how far Xue's TTY3 has started, or -1
 var rng := RandomNumberGenerator.new()
@@ -131,6 +136,7 @@ func start_round() -> void:
 	drop_sudo_box()
 	drop_wall()
 	dump = -1
+	lying = 0
 	loose = COMBO_GAP + 1
 	fighters[1].tint.a = 0.0
 	time_left = ROUND_FRAMES
@@ -211,7 +217,7 @@ func tick(a: Dictionary, b: Dictionary) -> void:
 			else:
 				f.pos.y = -7.5
 				f.vel = Vector2.ZERO
-				if f.flung and dump < 0 and wins[1 - i] >= 2:
+				if f == lost() and dump < 0:
 					dump = 0
 	match phase:
 		"intro":
@@ -235,16 +241,26 @@ func tick(a: Dictionary, b: Dictionary) -> void:
 		"over":
 			if dump < 0 and phase_frame == PAPER_DUMP and maxi(wins[0], wins[1]) >= 2 and fighters[0 if wins[1] >= 2 else 1].ending != "":
 				dump = 0
+			var gone := lost()
+			if gone and gone.ending == "" and not gone.flung and dump < 0:
+				lying = lying + 1 if gone.grounded and absf(gone.vel.x) < 0.6 else 0
+				if lying >= LIE or phase_frame >= LIE_LONGEST and gone.grounded:
+					dump = 0
 			if dump >= 0:
 				dump += 1
 				if dump == DUMP_WAIT:
 					var i := 0 if wins[1] >= 2 else 1
 					last_result = "CORE DUMPED"
 					arena.line.emit("Segmentation fault (core dumped)", Arena.RED)
-					CoreDump.make(self, fighters[i].pos.x, fighters[i].info.color)
+					var f: Fighter = fighters[i]
+					CoreDump.make(self, f.pos.x, f.info.color, Arena.NONE if f.pos.y < -3.0 else arena.top_at(f.pos.x, f.pos.y + 0.1))
+					f.dumped = true   # that is what the characters are made of
+					for q in get_children():
+						if q is PaperEnd:
+							q.queue_free()
 					shake = 0.5
 					sound.emit("explosion")
-			if phase_frame >= (225 if maxi(wins[0], wins[1]) >= 2 and fighters.any(func(f): return f.flung or f.ending != "") else 170):
+			if phase_frame >= (225 if lost() else 170):
 				if wins[0] >= 2 or wins[1] >= 2:
 					set_phase("match")
 				else:
@@ -275,13 +291,37 @@ func end_round() -> void:
 func last_round(f: Fighter) -> bool:
 	return wins[1 - fighters.find(f)] >= 1
 
-# The hit that ends the round sends them flying, the one that ends the match off the map.
+# Who was knocked out for good, once the match is decided, or null.
+func lost() -> Fighter:
+	for i in 2:
+		if wins[1 - i] >= 2 and fighters[i].hp == 0:
+			return fighters[i]
+	return null
+
+# Whether an ordinary strong hit would leave them on some floor. Only a guess where floors move: whoever
+# falls off after all dumps core from below.
+func stays(f: Fighter, dir: int) -> bool:
+	var at := f.pos
+	var vel := Vector2(dir * LAST_PUSH.x, LAST_PUSH.y)
+	for n in 150:
+		var was := at.y
+		vel.y = maxf(vel.y - Fighter.GRAVITY * Fighter.DT, -18.0)
+		at += vel * Fighter.DT
+		for s in arena.floors:
+			if s.on and vel.y < 0.0 and was >= s.top and at.y <= s.top and s.over(at.x):
+				return s.over(at.x + dir * SLIDE)
+	return false
+
+# The hit that ends the round sends them flying. The one that ends the match sends them off the map if they
+# would leave it anyway.
 func blast(f: Fighter, dir: int) -> void:
 	if home:
 		end_on_paper(f, dir)
 		return
-	f.flung = last_round(f)
-	var push := FINAL_PUSH if f.flung else KO_PUSH
+	var last := last_round(f)
+	var here := last and stays(f, dir)
+	f.flung = last and not here
+	var push := FINAL_PUSH if f.flung else (LAST_PUSH if here else KO_PUSH)
 	f.vel = Vector2(dir * push.x, push.y)
 	f.grounded = false
 	burst(Vector3(f.pos.x, f.pos.y + 0.9, 0.5), Color.WHITE, 26, 2.2)

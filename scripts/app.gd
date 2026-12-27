@@ -659,7 +659,9 @@ func present(dt: float) -> void:
 			var w: Fighter = duel.fighters[0 if duel.fighters[0].hp > duel.fighters[1].hp else 1]
 			goal = Vector3(clampf(w.pos.x, -5, 5), maxf(w.pos.y, 0) + 1.6, 6.0)
 			var gone: Fighter = duel.foe_of(w)
-			if gone.flung and duel.phase == "over":   # but first watch the other one leave
+			if duel.phase == "over" and gone == duel.lost() and not gone.flung and gone.pos.y > -3.0:   # but first watch the other one dump core
+				goal = Vector3(clampf(gone.pos.x, -7, 7), maxf(gone.pos.y, 0) + 2.4, 9.0)
+			elif gone.flung and duel.phase == "over":   # or leave
 				goal = Vector3(clampf(gone.pos.x, -9, 9), clampf(gone.pos.y, -1.5, 5) + 1.4, 10.0)
 		cam.h_offset = randf_range(-1, 1) * duel.shake
 		cam.v_offset = randf_range(-1, 1) * duel.shake
