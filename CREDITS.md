@@ -4,8 +4,8 @@ Kernel Clash is an original game. Its characters are existing free-software masc
 openly licensed models from SuperTuxKart (https://supertuxkart.net). It is not affiliated with
 SuperTuxKart or with the projects the mascots belong to.
 
-Changes to every model: vehicle removed, converted from `.spm` to `.glb`, skeleton rebuilt
-(`tools/spm2glb.py`). Converted models keep their original license. Full original notices are in
+Changes to every model: vehicle removed, converted from `.spm` to `.glb`, skeleton rebuilt.
+Converted models keep their original license. Full original notices are in
 `licenses/`.
 
 | Model | Authors | License |

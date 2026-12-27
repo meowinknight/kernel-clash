@@ -27,9 +27,8 @@ Built with **Godot 4.8** and models from [SuperTuxKart](https://supertuxkart.net
 8. [Online play](#online-play)
 9. [How the code works](#how-the-code-works)
 10. [Changing the game](#changing-the-game)
-11. [Tools and tests](#tools-and-tests)
-12. [Known gaps](#known-gaps)
-13. [Credits and licenses](#credits-and-licenses)
+11. [Known gaps](#known-gaps)
+12. [Credits and licenses](#credits-and-licenses)
 
 ## Getting started
 
@@ -43,7 +42,7 @@ To run it from the source instead, you need **Godot 4.8** (the standard build, n
 ```sh
 git clone https://github.com/meowinknight/kernel-clash.git
 cd kernel-clash
-ln -s /path/to/Godot_v4.8-stable_linux.x86_64 godot   # the scripts in tools/ expect ./godot
+ln -s /path/to/Godot_v4.8-stable_linux.x86_64 godot
 ./godot --headless --import                           # after cloning, and after pulling new scripts
 ./godot                                               # play
 ```
@@ -52,16 +51,16 @@ ln -s /path/to/Godot_v4.8-stable_linux.x86_64 godot   # the scripts in tools/ ex
 
 ### Making standalone builds
 
-`tools/build.sh` makes a Linux and a Windows build:
+```sh
+mkdir -p build/kernel-clash build/kernel-clash-windows
+touch build/.gdignore
+./godot --headless --export-release Linux build/kernel-clash/kernel-clash.x86_64
+./godot --headless --export-release Windows build/kernel-clash-windows/kernel-clash.exe
+```
 
-| File | What it is |
-|---|---|
-| `build/kernel-clash/kernel-clash.x86_64` | The game in one file |
-| `build/kernel-clash-linux.tar.gz` | The same with credits and licenses, for sharing |
-| `build/kernel-clash-windows/kernel-clash.exe` | The game for Windows |
-| `build/kernel-clash-windows.zip` | The same with credits and licenses, for sharing |
+Each is the whole game in one file. When sharing one, add `README.md`, `CREDITS.md` and `licenses/`.
 
-It needs Godot's export templates once: in the editor, *Editor > Manage Export Templates > Download*. Linux and
+This needs Godot's export templates once: in the editor, *Editor > Manage Export Templates > Download*. Linux and
 Windows are set up; other systems need their own preset in `export_presets.cfg`.
 
 ## Controls
@@ -361,7 +360,7 @@ one dictionary of commands per fighter:
 duel.tick({"x": 1.0, "heavy": true}, {"block": true})
 ```
 
-Players, the CPU and the tests all go through that one call. That makes it possible to play hundreds of rounds
+Players and the CPU all go through that one call. That makes it possible to play hundreds of rounds
 without a window in seconds, and it means the CPU can't do anything a player couldn't.
 
 ```
@@ -397,7 +396,6 @@ Controls ──> command dictionaries ──> Duel.tick()
 | `scripts/app.gd` | Menus, the camera, starting matches |
 | `scripts/sfx.gd` | Plays whatever sounds exist in `audio/`, and the songs in `music/` |
 | `characters/` | Models, and `characters.json`, which names the bones used for each |
-| `unused/` | A decorated stage and the generated sounds, not loaded by the game |
 
 Some details worth knowing:
 
@@ -440,9 +438,8 @@ Floor kinds: `land` has solid sides, `block` stands on something else, `thin` ca
 
 ### Adding a fighter
 
-1. Describe the model in `characters/characters.json`: source folder, textures to keep, and which bones are the
-   body, head, arms and legs.
-2. Convert it: `tools/spm2glb.py path/to/stk-assets/karts ID`
+1. Put the model in `characters/` as `ID.glb`, with a skeleton and without animations.
+2. Describe it in `characters/characters.json`: which bones are the body, head, arms and legs.
 3. Add an entry to `DATA` and the ID to `ORDER` in `scripts/roster.gd`.
 4. Add the ultimate to `scripts/ultimates.gd`. A new skill goes into `scripts/skills.gd`.
 5. Tell the CPU when to use the special, in `wants_special()` in `scripts/controls.gd`.
@@ -453,25 +450,12 @@ The select screen is laid out for ten cards; more need smaller ones (`CARD` in `
 ### Adding sounds
 
 Put a `.wav` with the right name in `audio/` and it plays. The names are the ones passed to `sound.emit()` and
-`cue.emit()`. A full set of generated sounds and two music loops waits in `unused/audio/`; `tools/make_audio.py` makes
-them again.
+`cue.emit()`.
 
 ### Changing the music
 
 Songs are `.ogg` files in `music/`. `SONGS` in `scripts/maps.gd` says which map plays which, and `SONGS` in `scripts/sfx.gd`
 how loud each is. Only use songs whose license allows it, and add them to `CREDITS.md`.
-
-## Tools and tests
-
-| Command | What it does |
-|---|---|
-| `tools/test.sh` | All checks, in parallel: the rules, the real app with every map and the arcade ladder, and every fighter against every other, played by the CPU |
-| `tools/wins.py FILE` | Adds up the CPU wins from saved output of `test.sh`, for balancing |
-| `tools/build.sh` | Makes the Linux and Windows builds |
-| `./godot res://tools/shots.tscn -- FOLDER skills` | Takes screenshots. Also `menus`, `moves`, `ults`, `new`, `maps`, `parry`, `random`, `art` and more |
-| `./godot res://tools/perf.tscn -- Portage` | Measures the frame rate on a map |
-| `tools/spm2glb.py` | Converts SuperTuxKart models to `.glb` |
-| `tools/make_audio.py` | Generates the sounds |
 
 ## Known gaps
 

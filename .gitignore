@@ -1,4 +1,17 @@
-.godot/
-/godot
-/build/
+# Only what the game needs is in the repository. Everything else is ignored,
+# so a new folder has to be added here before git sees it.
+/*
+!/.gitignore
+!/README.md
+!/CREDITS.md
+!/licenses/
+!/docs/
+!/project.godot
+!/export_presets.cfg
+!/main.tscn
+!/scripts/
+!/characters/
+!/art/
+!/audio/
+!/music/
 __pycache__/

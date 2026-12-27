@@ -1,7 +1,6 @@
 class_name Sfx
 extends Node
-# Plays the sounds in audio/ and loops the songs in music/. Names without a file there stay silent:
-# the generated sounds are switched off for now and wait in unused/audio/.
+# Plays the sounds in audio/ and loops the songs in music/. Names without a file there stay silent.
 
 const MENU_SONG := "character_selection"
 # In dB. The songs were mastered differently; this makes them about equally loud.
