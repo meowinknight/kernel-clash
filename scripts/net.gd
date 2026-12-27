@@ -13,7 +13,7 @@ signal failed(why: String)
 signal lost(why: String)
 signal packet(kind: int, body: StreamPeerBuffer)
 
-const VERSION := 6                 # raise it when old and new games can't play together
+const VERSION := 7                 # raise it when old and new games can't play together
 const BROKERS := ["broker.emqx.io", "broker.hivemq.com"]
 const STUN := [["stun.cloudflare.com", 3478], ["stun.l.google.com", 19302]]   # they tell us our public address
 const COOKIE := 0x2112A442
@@ -36,7 +36,9 @@ var state := "off"                 # off, browse, host, join, punch, linked
 var me := 0                        # 0 hosts, 1 joined
 var name := ""                     # ours
 var them := "Player"               # theirs
-var lobbies := {}                  # id: {"name", "map", "sudo", "key", "seen"}
+var lobbies := {}                  # id: {"name", "rules", "locked", "key", "seen"}
+var code := ""                     # hosting: what others have to know to join. Joining: what we say
+var tried := -9999                     # when somebody last came with a wrong one
 var rtt := 0.0                     # ms there and back
 var brokers := []
 var id := ""
@@ -89,23 +91,26 @@ func browse() -> void:
 	connect_brokers(["lobby/+", "answer/" + id])
 	open_udp()
 
-func host(map: int, sudo: bool) -> void:
+# rules: see Online.RULES. The code itself is never announced, only that there is one.
+func host(rules: Dictionary, password := "") -> void:
 	leave()
 	me = 0
 	go("host")
 	id = crypto.generate_random_bytes(8).hex_encode()
-	card = {"id": id, "name": name, "map": map, "sudo": sudo}
+	code = password
+	card = {"id": id, "name": name, "rules": rules, "locked": code != ""}
 	connect_brokers(["join/" + id])
 	open_udp()
 	rsa_task = WorkerThreadPool.add_task(func(): rsa = crypto.generate_rsa(2048))
 
-func join(lobby: String) -> void:
+func join(lobby: String, password := "") -> void:
 	if state != "browse" or not lobbies.has(lobby):
 		return
 	me = 1
 	wanted = lobbies[lobby].duplicate()
 	wanted.id = lobby
 	them = wanted.name
+	code = password
 	secret = crypto.generate_random_bytes(32)
 	last.erase("join")
 	go("join")
@@ -160,7 +165,7 @@ func poll() -> void:
 		"join":
 			ask_public()
 			if address_ready() and online() and due("join", JOIN_AGAIN):
-				var note := {"from": id, "key": Marshalls.raw_to_base64(crypto.encrypt(wanted.key, secret)), "box": seal(JSON.stringify({"name": name, "at": addresses()}))}
+				var note := {"from": id, "key": Marshalls.raw_to_base64(crypto.encrypt(wanted.key, secret)), "box": seal(JSON.stringify({"name": name, "at": addresses(), "code": code}))}
 				tell("join/" + wanted.id, note)
 			if now() - since > JOIN_LIMIT:
 				give_up("The host did not answer.")
@@ -229,6 +234,8 @@ func on_message(topic: String, data: PackedByteArray) -> void:
 				var list = parse(unseal(m.box))
 				if list is Array:
 					punch(list)
+				elif list is Dictionary and list.get("no") == "code":
+					give_up("That is not the code of this lobby." if code != "" else "This lobby needs a code.")
 
 func read_lobby(lobby: String, m: Dictionary) -> void:
 	if m.get("closed") == true:
@@ -236,7 +243,7 @@ func read_lobby(lobby: String, m: Dictionary) -> void:
 		return
 	if lobby.length() != 16 or not lobby.is_valid_hex_number() or (lobbies.size() >= 100 and not lobbies.has(lobby)):
 		return
-	if not (m.get("name") is String and m.get("map") is float and m.get("key") is String):
+	if not (m.get("name") is String and m.get("rules") is Dictionary and m.get("key") is String):
 		return
 	if lobbies.has(lobby):   # the key stays the one seen first
 		lobbies[lobby].seen = now()
@@ -245,7 +252,7 @@ func read_lobby(lobby: String, m: Dictionary) -> void:
 	if not m.key.begins_with("-----BEGIN PUBLIC KEY-----") or m.key.length() > 1000 or key.load_from_string(m.key, true) != OK:
 		return
 	report("lobby found")
-	lobbies[lobby] = {"name": read_name(m.name), "map": int(m.map), "sudo": m.get("sudo") == true, "key": key, "seen": now()}
+	lobbies[lobby] = {"name": read_name(m.name), "rules": Online.read_rules(m.rules), "locked": m.get("locked") == true, "key": key, "seen": now()}
 
 static func read_name(s: String) -> String:
 	var n := Chat.clean(s, LONGEST_NAME)
@@ -260,11 +267,15 @@ func read_join(m: Dictionary) -> void:
 		return   # busy with someone else
 	var locked := Marshalls.base64_to_raw(m.key)
 	if state == "host":
-		if locked.size() != 256:
+		if locked.size() != 256 or code != "" and now() - tried <= 1000:
 			return
 		secret = crypto.decrypt(rsa, locked)
 		var note = parse(unseal(m.box)) if secret.size() == 32 else null
 		if not (note is Dictionary and note.get("at") is Array and note.get("name") is String):
+			return
+		if code != "" and note.get("code") != code:
+			tried = now()   # nobody can try many quickly
+			tell("answer/" + m.from, {"box": seal(JSON.stringify({"no": "code"}))})
 			return
 		var list: Array = note.at
 		them = read_name(note.name)

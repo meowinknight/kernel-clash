@@ -6,7 +6,7 @@ class_name Online
 # packets never matter. Every match has a number, which tells old packets from new ones.
 
 const SELECT := 16      # match, fighter, ultimate, locked
-const START := 17       # match, seed, map, sudo, fighters, ultimates, delay
+const START := 17       # match, seed, map, sudo, fighters, ultimates, delay, rounds, time, damage
 const INPUT := 18       # match, then see Lockstep.write
 const AFTER := 19       # match, wants a rematch
 const CHAT := 20        # -, message number, encrypted text
@@ -16,6 +16,15 @@ const HURRY := 400      # ms between two messages
 const SETTINGS := "user://online.cfg"
 const FIRST := ["Lazy", "Free", "Busy", "Tiny", "Brave", "Stable", "Rolling", "Nightly", "Silent", "Verbose", "Forked", "Static", "Dynamic", "Atomic", "Root", "Lucky"]
 const LISTED := 6
+# What a host can choose: [name, values, their names]. The map comes from Maps.
+const RULES := {
+	"wins": ["Rounds to win", [1, 2, 3, 5], ["1", "2", "3", "5"]],
+	"time": ["Time", [30, 60, 99, 0], ["30 seconds", "60 seconds", "99 seconds", "No limit"]],
+	"damage": ["Damage", [0.5, 1.0, 1.5, 2.0], ["0.5x", "Normal", "1.5x", "2x"]],
+	"sudo": ["Sudo pickup", [false, true], ["Off", "On"]],
+}
+const USUAL := {"map": 0, "wins": 1, "time": 2, "damage": 1, "sudo": 0}   # places in those lists
+const LONGEST_CODE := 12
 
 var app
 var net := Net.new()
@@ -39,6 +48,10 @@ var start_info := {}
 var guest_ready := false
 var again := [false, false]
 var clock := 0
+var rules := USUAL.duplicate()   # of our own lobby
+var playing_by := USUAL.duplicate()   # of the lobby we are in
+var code := ""          # of our own lobby; not saved
+var banner: Label       # says that the lobby is open, while warming up
 
 func _init(the_app) -> void:
 	app = the_app
@@ -51,12 +64,40 @@ func _init(the_app) -> void:
 	file.load(SETTINGS)
 	net.name = Net.read_name(str(file.get_value("online", "name", call_sign(randi()))))
 	talk = file.get_value("online", "talk", true) == true
+	var kept = file.get_value("online", "rules", {})
+	rules = read_rules(kept if kept is Dictionary else {})
 
 func save() -> void:
 	var file := ConfigFile.new()
 	file.set_value("online", "name", net.name)
 	file.set_value("online", "talk", talk)
+	file.set_value("online", "rules", rules)
 	file.save(SETTINGS)
+
+# Whatever is missing or odd is as usual: this also comes from other people.
+static func read_rules(from: Dictionary) -> Dictionary:
+	var out := USUAL.duplicate()
+	for k in out:
+		var v = from.get(k)
+		var most: int = Maps.NAMES.size() if k == "map" else RULES[k][1].size() - 1   # one past the maps: a random one
+		if (v is float or v is int) and v >= 0 and v <= most:
+			out[k] = int(v)
+	return out
+
+static func value(of: Dictionary, k: String): return RULES[k][1][of[k]]
+
+# The map, and everything that is not as usual.
+func about(of: Dictionary) -> String:
+	var all := [app.MAPS[of.map]]
+	if of.wins != USUAL.wins:
+		all.append("first to %d" % value(of, "wins"))
+	if of.time != USUAL.time:
+		all.append("no time limit" if value(of, "time") == 0 else "%d seconds" % value(of, "time"))
+	if of.damage != USUAL.damage:
+		all.append(RULES.damage[2][of.damage] + " damage")
+	if of.sudo != USUAL.sudo:
+		all.append("sudo")
+	return ", ".join(all)
 
 # A name for whoever has not picked one, or whose name should not be shown.
 static func call_sign(n: int) -> String:
@@ -67,6 +108,9 @@ func shown_name(real: String) -> String:
 
 func meet() -> void:
 	number = 1
+	playing_by = rules.duplicate() if net.me == 0 else (net.wanted.get("rules", USUAL)).duplicate()
+	if DisplayServer.get_name() != "headless" and not app.get_window().has_focus():
+		app.get_window().request_attention()   # they may be doing something else while waiting
 	names[net.me] = net.name
 	names[1 - net.me] = shown_name(net.them)
 	lines.clear()
@@ -113,7 +157,7 @@ func refresh_list() -> void:
 	boxes = Control.new()
 	app.ui.add_child(boxes)
 	app.menu(boxes, [
-		[app.fixed("Host a lobby"), host],
+		[app.fixed("Host a lobby"), show_setup],
 		[func(): return "Name: " + net.name, edit_name],
 		[func(): return "Others' names, chat: " + ("On" if talk else "Off"), null, func(_d): talk = not talk; save(); shown = "?"],
 		[app.fixed("Back"), app.show_title],
@@ -122,9 +166,8 @@ func refresh_list() -> void:
 	var rows := []
 	for id in ids:
 		var l: Dictionary = net.lobbies[id]
-		var map: String = app.MAPS[l.map] if l.map >= 0 and l.map < app.MAPS.size() else "?"
-		rows.append([app.fixed("%s   |   %s%s" % [shown_name(l.name), map, "   |   sudo" if l.sudo else ""]), join.bind(id)])
-	app.menu(boxes, rows, 384, 84, Vector2.ZERO, 700, 52, true)
+		rows.append([app.fixed("%s   |   %s%s" % [shown_name(l.name), about(l.rules), "   |   code" if l.locked else ""]), pick_lobby.bind(id)])
+	app.menu(boxes, rows, 384, 84, Vector2.ZERO, 1110, 52, true)
 	for i in ids.size():
 		app.items[4 + i].lobby = ids[i]
 	app.cursor = was if was < 4 else 4 + maxi(ids.find(chosen), 0)
@@ -137,15 +180,67 @@ func wait_screen(head: String, text: String) -> void:
 	note = Ui.label(app.ui, text, 24, Rect2(-480, 190, 960, 130))
 	app.menu(app.ui, [[app.fixed("Cancel"), func(): show_lobbies()]], 350, -200, Vector2(0.5, 0))
 
-func host() -> void:
-	wait_screen("Lobby open", "")
-	net.host(app.map, app.pickups)
+# The settings of a lobby, before it opens.
+func show_setup() -> void:
+	close()
+	app.change("setup")
+	Ui.label(app.ui, "Your lobby", 56, Rect2(84, 24, 700, 76), Vector2.ZERO, HORIZONTAL_ALIGNMENT_LEFT)
+	var rows := [[app.fixed("Open the lobby"), host],
+		[func(): return "Map: " + app.MAPS[rules.map], null, func(d): turn("map", d, app.MAPS.size())]]
+	for k in RULES:
+		rows.append([func(): return "%s: %s" % [RULES[k][0], RULES[k][2][rules[k]]], null, func(d): turn(k, d, RULES[k][1].size())])
+	rows += [[func(): return "Code: " + (code if code != "" else "none, open to everyone"), edit_code], [app.fixed("Back"), show_lobbies]]
+	app.menu(app.ui, rows, 128, 84, Vector2.ZERO, 560)
+	app.leave = show_lobbies
+	Ui.label(app.ui, "With a code, only people who know it can join. The list shows that there is one, not what it is.", 20, Rect2(690, 128, 480, 100), Vector2.ZERO, HORIZONTAL_ALIGNMENT_LEFT, Ui.LIGHT)
 
-func join(id: String) -> void:
+func turn(k: String, by: int, many: int) -> void:
+	rules[k] = posmod(rules[k] + by, many)
+	save()
+
+func edit_code() -> void:
+	open_typing("A code for your lobby. Leave it empty to let everyone in", code, LONGEST_CODE, 84, 20, 0.0, uses_pad(), func(t):
+		code = Chat.clean(t, LONGEST_CODE)
+		app.paint_menu())
+
+func host() -> void:
+	net.host(rules, code)
+	show_waiting()
+
+func hosting() -> bool:
+	return net.me == 0 and net.state in ["host", "punch"]
+
+func show_waiting() -> void:
+	app.mode = "cpu"
+	app.change("waiting")
+	app.sfx.song(Sfx.MENU_SONG)
+	Ui.label(app.ui, "Lobby open", 56, Rect2(-560, 70, 1120, 80))
+	note = Ui.label(app.ui, "", 24, Rect2(-560, 160, 1120, 130))
+	Ui.label(app.ui, "Warm up while you wait. The lobby stays open, and the match starts as soon as someone joins.", 20, Rect2(-480, 300, 960, 40), Vector2(0.5, 0), HORIZONTAL_ALIGNMENT_CENTER, Ui.LIGHT)
+	app.menu(app.ui, [[app.fixed("Training"), func(): app.show_select("training")], [app.fixed("Fight the CPU"), func(): app.show_select("cpu")],
+		[app.fixed("Close the lobby"), show_setup]], 360, -200, Vector2(0.5, 0))
+
+# Warming up: the lobby goes on behind the fight.
+func run_behind() -> void:
+	clock += 1
+	net.poll()   # may start the match
+	if not hosting():
+		return
+	if not is_instance_valid(banner) or banner.get_parent() != app.ui:
+		banner = Ui.label(app.ui, "", 20, Rect2(-300, 72, 600, 30) if app.screen == "select" else Rect2(-400, -42, 800, 34), Vector2(0.5, 0 if app.screen == "select" else 1), HORIZONTAL_ALIGNMENT_CENTER, Color(0.5, 1, 0.55))
+	banner.text = "%s is joining..." % shown_name(net.them) if net.state == "punch" else "Lobby open, waiting for someone to join" + ("" if net.online() else " (connecting...)")
+
+func pick_lobby(id: String) -> void:
+	if net.lobbies.has(id) and net.lobbies[id].locked:
+		open_typing("The code of this lobby", "", LONGEST_CODE, 84, 20, 0.0, uses_pad(), func(t): join(id, Chat.clean(t, LONGEST_CODE)))
+	else:
+		join(id)
+
+func join(id: String, password := "") -> void:
 	if not net.lobbies.has(id):
 		return
 	var who := shown_name(net.lobbies[id].name)
-	net.join(id)
+	net.join(id, password)
 	wait_screen("Joining " + who, "Looking for a way through...")
 
 # ---- every frame ----
@@ -158,9 +253,12 @@ func run() -> void:
 			refresh_list()
 			if not typing:
 				app.run_menu(app.both_menus())
+		"setup":
+			if not typing:
+				app.run_menu(app.both_menus())
 		"waiting":
 			if net.state == "host":
-				note.text = "%s   |   %s%s\n%s" % [net.name, app.MAPS[app.map], "   |   sudo" if app.pickups else "",
+				note.text = "%s   |   %s%s\n%s" % [net.name, about(rules), "\nCode: " + code if code != "" else "",
 					"Connecting to the lobby list..." if net.searching() else "Waiting for someone to join"]
 			elif net.state == "punch":
 				note.text = "Found each other. Connecting..."
@@ -177,6 +275,7 @@ func go_select() -> void:
 	step = null
 	var draft := drafted()
 	app.show_select("online")
+	Ui.label(app.ui, about(playing_by), 17, Rect2(-300, 74, 600, 28), Vector2(0.5, 0), HORIZONTAL_ALIGNMENT_CENTER, Ui.LIGHT)
 	show_chat(-Typing.WIDE / 2.0, 204, 0.5, draft)
 
 func run_select() -> void:
@@ -199,7 +298,8 @@ func run_select() -> void:
 
 # Only the host decides about these things.
 func new_match() -> void:
-	start_info = {"seed": randi() | 1, "map": app.map if app.map < Maps.NAMES.size() else randi() % Maps.NAMES.size(), "sudo": app.pickups,
+	start_info = {"seed": randi() | 1, "map": rules.map if rules.map < Maps.NAMES.size() else randi() % Maps.NAMES.size(), "sudo": value(rules, "sudo"),
+		"wins": rules.wins, "time": rules.time, "damage": rules.damage,
 		"picks": app.picks.duplicate(), "ults": app.ult_picks.duplicate(), "delay": clampi(ceili(net.rtt / 2.0 / 16.7) + 1, 2, 12)}
 	begin(start_info)
 
@@ -220,7 +320,8 @@ func send_start() -> void:
 	var b := StreamPeerBuffer.new()
 	b.put_u8(number & 255)
 	b.put_u32(start_info.seed)
-	for v in [start_info.map, int(start_info.sudo), start_info.picks[0], start_info.picks[1], start_info.ults[0], start_info.ults[1], start_info.delay]:
+	for v in [start_info.map, int(start_info.sudo), start_info.picks[0], start_info.picks[1], start_info.ults[0], start_info.ults[1], start_info.delay,
+			start_info.wins, start_info.time, start_info.damage]:
 		b.put_u8(v)
 	net.send(START, b.data_array)
 
@@ -406,12 +507,13 @@ func receive(kind: int, b: StreamPeerBuffer) -> void:
 				app.locked[other] = lock
 				app.paint_select()
 		START:
-			if net.me == 0 or b.get_available_bytes() != 11 or ahead < 0 or (ahead == 0 and stage != "select"):
+			if net.me == 0 or b.get_available_bytes() != 14 or ahead < 0 or (ahead == 0 and stage != "select"):
 				return
 			var info := {"seed": b.get_u32(), "map": b.get_u8() % Maps.NAMES.size(), "sudo": b.get_u8() == 1}
 			info.picks = [b.get_u8() % Roster.ORDER.size(), b.get_u8() % Roster.ORDER.size()]
 			info.ults = [b.get_u8() % 2, b.get_u8() % 2]
 			info.delay = clampi(b.get_u8(), 1, Lockstep.LONGEST)
+			info.merge(read_rules({"wins": b.get_u8(), "time": b.get_u8(), "damage": b.get_u8()}))   # keeps its own map and sudo
 			number += ahead
 			begin(info)
 		INPUT:

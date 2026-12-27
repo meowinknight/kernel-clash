@@ -12,7 +12,7 @@ var layer := CanvasLayer.new()
 var sfx := Sfx.new()
 var controls := [Controls.new(0), Controls.new(1)]
 var faces := {}
-var screen := ""        # title, options, howto, lobbies, waiting, select, fight
+var screen := ""        # title, options, howto, lobbies, setup, waiting, select, fight
 var ui: Control         # everything belonging to the current screen
 var hud: Hud
 var duel: Duel
@@ -209,6 +209,9 @@ func fixed(s: String) -> Callable:
 	return func(): return s
 
 func show_title() -> void:
+	if online.hosting():   # done with warming up
+		online.show_waiting()
+		return
 	updater.look_again(Updater.SOON)
 	online.close()
 	change("title")
@@ -481,7 +484,13 @@ func start_match(shared := {}) -> void:
 	duel.training = mode in ["training", "tutorial"]
 	duel.pickups = shared.get("sudo", pickups)
 	duel.match_seed = shared.get("seed", 0)
-	var place: String = (Maps.NAMES[shared.map] if shared else "Gray" if mode == "tutorial" else MAPS[map] if map < Maps.NAMES.size() and mode != "arcade" else Maps.NAMES[randi() % Maps.NAMES.size()])
+	var by: Dictionary = online.rules if online.hosting() and mode == "cpu" else shared   # warming up for the real thing
+	if by.has("wins"):
+		duel.needed = Online.value(by, "wins")
+		duel.round_time = Online.value(by, "time") * 60
+		duel.hurt = Online.value(by, "damage")
+	var where: int = online.rules.map if online.hosting() else map
+	var place: String = (Maps.NAMES[shared.map] if shared else "Gray" if mode == "tutorial" else MAPS[where] if where < Maps.NAMES.size() and mode != "arcade" else Maps.NAMES[randi() % Maps.NAMES.size()])
 	duel.arena = Maps.make(place)
 	sfx.song(Maps.SONGS[place])
 	stage.show_arena(duel.arena)
@@ -537,7 +546,7 @@ func open_pause(title: String) -> void:
 		menu(pause_ui, tutorial.pause_menu(), 340, -200, Vector2(0.5, 0))
 		return
 	var first := [fixed("Rematch"), func(): close_pause(); duel.rematch()] if title == "" else [fixed("Resume"), close_pause]
-	var rows := [first, [fixed("Character select"), func(): show_select(mode)], [fixed("Main menu"), show_title]]
+	var rows := [first, [fixed("Character select"), func(): show_select(mode)], [fixed("Back to the lobby" if online.hosting() else "Main menu"), show_title]]
 	if title != "":
 		rows.insert(1, [fixed("Options"), pause_options])
 	if mode == "training":
@@ -620,6 +629,8 @@ func _unhandled_key_input(e: InputEvent) -> void:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
 
 func _physics_process(dt: float) -> void:
+	if screen in ["select", "fight"] and mode != "online" and online.hosting():
+		online.run_behind()
 	match screen:
 		"title", "options":
 			run_menu(both_menus())
@@ -628,7 +639,7 @@ func _physics_process(dt: float) -> void:
 			if m.ok or m.back or m.start:
 				sfx.play("back")
 				show_title()
-		"lobbies", "waiting":
+		"lobbies", "setup", "waiting":
 			online.run()
 		"select", "fight" when mode == "online":
 			online.run()

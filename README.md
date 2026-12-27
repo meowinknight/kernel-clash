@@ -348,8 +348,8 @@ Kiki, Xue and Pidgin have no launcher or sweep, because their skill uses the sti
   harder every 3 wins. Losing lets you try the same fight again.
 - **Two players.** Two gamepads, a gamepad and the keyboard, or both on the keyboard.
 - **Tutorial.** Twelve short lessons as Gnu, from walking to parry tennis. Steps can be skipped in the pause menu.
-- **Play online.** Host a lobby, or pick one from the list. The host's *Map* and *Sudo pickup* settings count. Everyone
-  plays with the player 1 controls. See [Online play](#online-play).
+- **Play online.** Host a lobby, or pick one from the list. The host chooses the [settings](#lobbies) and can
+  warm up until someone joins. Everyone plays with the player 1 controls. See [Online play](#online-play).
 - **Training.** No time limit, both fighters heal, short cooldowns and a meter that fills by itself. Pause to choose
   what the dummy does.
 
@@ -397,6 +397,25 @@ Root also comes with its own ultimate, once per box and without needing the mete
 | **Larry** | **emerge -e @world.** After 1.5 seconds another random map takes over, all of it paper, until the round ends. The foe turns into a flat cardboard figure: falls slower and gets knocked further. Both are animated at 12 frames per second there, only for show, and all text is in a comic font. A K.O. there ends in one of 6 ways: torn, shredded, crumpled, burnt, folded into a plane or erased. None comes twice before all were there |
 
 ## Online play
+
+### Lobbies
+
+*Host a lobby* first shows its settings. They are remembered, except for the code. The list shows the map and everything
+that is not as usual.
+
+| Setting | Choices (usual in bold) |
+|---|---|
+| Map | Any map, or a random one for every match |
+| Rounds to win | 1, **2**, 3, 5 |
+| Time | 30, 60, **99** seconds, no limit |
+| Damage | 0.5x, **normal**, 1.5x, 2x |
+| Sudo pickup | **Off**, on |
+| Code | **None**, or up to 12 characters. Only people who know it can join. The list only shows that there is one |
+
+**While you wait** you can train or fight the CPU. The lobby stays open behind it, and as soon as someone joins, you both
+go to the fighter selection. A fight against the CPU already has the lobby's settings; training only its map.
+
+### How it works
 
 There is no game server. Lobbies are announced through two free public MQTT brokers, and the match itself runs directly
 between the two players.

@@ -34,6 +34,9 @@ var wins := [0, 0]
 var phase := "intro"   # intro, fight, over, match
 var phase_frame := 0
 var time_left := ROUND_FRAMES
+var needed := 2               # rounds to win the match
+var round_time := ROUND_FRAMES   # 0: no limit
+var hurt := 1.0               # all damage times this
 var freeze := 0
 var slow := 0
 var shake := 0.0
@@ -139,7 +142,7 @@ func start_round() -> void:
 	lying = 0
 	loose = COMBO_GAP + 1
 	fighters[1].tint.a = 0.0
-	time_left = ROUND_FRAMES
+	time_left = round_time if round_time > 0 else ROUND_FRAMES
 	combo_text = ["", ""]
 	set_phase("intro")
 
@@ -226,7 +229,7 @@ func tick(a: Dictionary, b: Dictionary) -> void:
 				sound.emit("go")
 		"fight":
 			if not training:
-				time_left -= 1
+				time_left -= int(round_time > 0)
 			else:
 				for i in 2:
 					var f: Fighter = fighters[i]
@@ -239,7 +242,7 @@ func tick(a: Dictionary, b: Dictionary) -> void:
 			if fighters[0].hp == 0 or fighters[1].hp == 0 or time_left <= 0:
 				end_round()
 		"over":
-			if dump < 0 and phase_frame == PAPER_DUMP and maxi(wins[0], wins[1]) >= 2 and fighters[0 if wins[1] >= 2 else 1].ending != "":
+			if dump < 0 and phase_frame == PAPER_DUMP and maxi(wins[0], wins[1]) >= needed and fighters[0 if wins[1] >= needed else 1].ending != "":
 				dump = 0
 			var gone := lost()
 			if gone and gone.ending == "" and not gone.flung and dump < 0:
@@ -249,7 +252,7 @@ func tick(a: Dictionary, b: Dictionary) -> void:
 			if dump >= 0:
 				dump += 1
 				if dump == DUMP_WAIT:
-					var i := 0 if wins[1] >= 2 else 1
+					var i := 0 if wins[1] >= needed else 1
 					last_result = "CORE DUMPED"
 					arena.line.emit("Segmentation fault (core dumped)", Arena.RED)
 					var f: Fighter = fighters[i]
@@ -261,7 +264,7 @@ func tick(a: Dictionary, b: Dictionary) -> void:
 					shake = 0.5
 					sound.emit("explosion")
 			if phase_frame >= (225 if lost() else 170):
-				if wins[0] >= 2 or wins[1] >= 2:
+				if wins[0] >= needed or wins[1] >= needed:
 					set_phase("match")
 				else:
 					start_round()
@@ -289,12 +292,12 @@ func end_round() -> void:
 	set_phase("over")
 
 func last_round(f: Fighter) -> bool:
-	return wins[1 - fighters.find(f)] >= 1
+	return wins[1 - fighters.find(f)] >= needed - 1
 
 # Who was knocked out for good, once the match is decided, or null.
 func lost() -> Fighter:
 	for i in 2:
-		if wins[1 - i] >= 2 and fighters[i].hp == 0:
+		if wins[1 - i] >= needed and fighters[i].hp == 0:
 			return fighters[i]
 	return null
 
@@ -397,13 +400,16 @@ func strike(victim: Fighter, m: Dictionary, dir: int, unblockable := false, dire
 		m = m.duplicate()
 		m.damage = ceili(m.damage * foe_of(victim).info.backstab)
 		burst(Vector3(victim.pos.x, victim.pos.y + 1.0, 0.5), Color(1, 0.2, 0.2), 12, 1.0)
+	if hurt != 1.0 and m.damage > 0:
+		m = m.duplicate()
+		m.damage = maxi(1, roundi(m.damage * hurt))
 	var performing := victim.state == "ult"
 	var before := victim.hp
 	var result := victim.take(m, dir)
 	if not m.has("no_meter") and result != "miss":
-		var hurt := before - victim.hp
-		victim.meter = minf(victim.meter + hurt * 0.9, Fighter.MAX_METER)
-		foe_of(victim).meter = minf(foe_of(victim).meter + maxf(hurt * 1.1, 2.0), Fighter.MAX_METER)
+		var lost_hp := before - victim.hp
+		victim.meter = minf(victim.meter + lost_hp * 0.9, Fighter.MAX_METER)
+		foe_of(victim).meter = minf(foe_of(victim).meter + maxf(lost_hp * 1.1, 2.0), Fighter.MAX_METER)
 	if result == "miss":
 		return result
 	arena.struck(victim, m.damage)

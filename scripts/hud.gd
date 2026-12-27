@@ -71,7 +71,7 @@ func draw_bar(bar: Control, i: int) -> void:
 	var u := w * 0.5 * f.meter / Fighter.MAX_METER
 	rect(bar, w * 0.5 if i == 0 else 0.0, 57, w * 0.5, 8, Color(Ui.INK, 0.8))
 	rect(bar, w - u if i == 0 else 0.0, 57, u, 8, Color(1, 0.85, 0.2) if f.meter >= Fighter.MAX_METER else Color(0.6, 0.5, 0.25))
-	for n in 2:   # round wins
+	for n in duel.needed:   # round wins
 		var at := Vector2(w - 14 - n * 26, 80) if i == 0 else Vector2(14 + n * 26, 80)
 		bar.draw_circle(at, 9, Ui.INK)
 		bar.draw_circle(at, 6, Color.WHITE if duel.wins[i] > n else Ui.GRAY)
@@ -86,10 +86,10 @@ func refresh() -> void:
 		losses[i].text = "" if f.removed.is_empty() else "removed: " + ", ".join(f.removed.map(f.move_name))
 		combos[i].text = duel.combo_text[i]
 		combos[i].modulate.a = clampf(2.0 - duel.combo_age[i] / 45.0, 0, 1)
-	timer.text = "∞" if duel.training else str(ceili(maxi(duel.time_left, 0) / 60.0))
+	timer.text = "∞" if duel.training or duel.round_time == 0 else str(ceili(maxi(duel.time_left, 0) / 60.0))
 	var text := ""
 	match duel.phase:
-		"intro": text = "FINAL ROUND" if duel.wins == [1, 1] else "ROUND %d" % (duel.wins[0] + duel.wins[1] + 1)
+		"intro": text = "FINAL ROUND" if mini(duel.wins[0], duel.wins[1]) == duel.needed - 1 else "ROUND %d" % (duel.wins[0] + duel.wins[1] + 1)
 		"fight": text = "FIGHT!" if duel.phase_frame < 40 else ""
 		"over":
 			var leaving: bool = duel.lost() != null and duel.dump < Duel.DUMP_WAIT and duel.fighters.any(func(f): return f.flung)
