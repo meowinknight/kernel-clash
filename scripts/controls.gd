@@ -10,6 +10,8 @@ const DPAD := {"left": JOY_BUTTON_DPAD_LEFT, "right": JOY_BUTTON_DPAD_RIGHT, "up
 # per level: [fewest frames between decisions, most, chance to block, chance per frame to close a window, chance that a block can parry]
 const LEVELS := [[22, 45, 0.12, 0.04, 0.05], [11, 24, 0.42, 0.07, 0.15], [5, 13, 0.75, 0.11, 0.3]]
 
+const GLYPH_SEEN := 65   # frames before a character missile arrives in which the CPU starts nothing long
+
 var slot := 0
 var held := {}
 var menu_held := {}
@@ -19,6 +21,10 @@ var plan_left := 0
 var follow := ""
 var guess := Fighter.NO_TELL
 var dodge := 0         # for a coming kernel panic: 1 will jump, -1 will not
+var swing := 0         # for a coming character missile: 1 will parry it, 2 only block, -1 neither
+var glyph_was := Fighter.NO_GLYPH
+var stay := 0          # while the foe has one coming: 1 keeps away, ready for the return, -1 does not
+var sent_was := Fighter.NO_GLYPH
 var level := 1
 var forced_pad := -1   # tests only: read this device instead of the real ones
 
@@ -190,6 +196,28 @@ func think(me: Fighter, foe: Fighter, danger: Array) -> Dictionary:
 			follow = "none" if r > 0.3 + level * 0.25 else ("heavy" if me.move.tier == 1 else "special")
 		return {follow: true} if follow != "none" else {}
 	follow = ""
+	# Character missiles can be parried back and forth. Decide once for each, then press block just in time.
+	var rally: float = [0.2, 0.45, 0.7][0 if blind else level]
+	if me.glyph_in > GLYPH_SEEN or me.glyph_in > glyph_was + 3:   # none, or the next one already
+		swing = 0
+	glyph_was = me.glyph_in
+	if me.glyph_in > GLYPH_SEEN:
+		pass
+	elif me.state == "free" and me.grounded:
+		if swing == 0:
+			swing = 1 if rng.randf() < rally else (2 if rng.randf() < lv[2] else -1)
+		if swing > 0:
+			return {"block": me.glyph_in <= 5, "no_parry": swing == 2, "x": toward * 0.6 if gap > 3.0 and me.glyph_in > 20 else 0.0}
+	if foe.glyph_in > GLYPH_SEEN or foe.glyph_in > sent_was + 3:
+		stay = 0
+	sent_was = foe.glyph_in
+	if foe.glyph_in <= GLYPH_SEEN and me.state == "free" and me.grounded:
+		if stay == 0:
+			stay = 1 if rng.randf() < rally else -1
+		if stay == 1:
+			return {"x": -toward if gap < 4.0 else 0.0}
+	if me.orbit > 0 and me.state == "free" and gap > 1.5 and rng.randf() < 0.03 + level * 0.02:
+		return {"special": true}
 	plan_left -= 1
 	if plan_left > 0:
 		var x: float = plan.get("x", 0.0)

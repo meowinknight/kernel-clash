@@ -29,6 +29,7 @@ var slow := 0
 var shake := 0.0
 var clock := 0.0
 var training := false
+var boost := [true, true]   # training: who gets short cooldowns and a meter that fills by itself
 var loose := 99         # frames the training dummy has been able to act since its last stun
 var last_result := ""
 var combo_text := ["", ""]
@@ -182,12 +183,14 @@ func tick(a: Dictionary, b: Dictionary) -> void:
 			if not training:
 				time_left -= 1
 			else:
-				for f in fighters:
-					f.cooldown = mini(f.cooldown, 20)
-					if f.state == "free":
-						f.meter = minf(f.meter + 1.0, Fighter.MAX_METER)
-				if fighters[1].state == "free" and fighters[1].frame > 60:
-					fighters[1].hp = Fighter.MAX_HP
+				for i in 2:
+					var f: Fighter = fighters[i]
+					if boost[i]:
+						f.cooldown = mini(f.cooldown, 20)
+						if f.state == "free":
+							f.meter = minf(f.meter + 1.0, Fighter.MAX_METER)
+					if f.state == "free" and f.frame > 60:
+						f.hp = Fighter.MAX_HP
 			if fighters[0].hp == 0 or fighters[1].hp == 0 or time_left <= 0:
 				end_round()
 		"over":
@@ -286,7 +289,7 @@ func strike(victim: Fighter, m: Dictionary, dir: int, unblockable := false, dire
 	var at := Vector3(victim.pos.x - dir * 0.2, victim.pos.y + 0.95, 0.5)
 	if result == "hit":
 		freeze = mini(3 + m.damage / 2, 12)
-		shake = maxf(shake, m.damage * 0.013)
+		shake = maxf(shake, minf(m.damage * 0.013, 0.6))
 		sound.emit("heavy" if m.damage >= 9 else "hit")
 		victim.glow(HIT_GLOW)
 		burst(at, Color(1, 0.85, 0.3), 8 + m.damage / 2, 1.0 + m.damage * 0.04)
@@ -411,6 +414,8 @@ func perform(f: Fighter, m: Dictionary) -> void:
 			sound.emit("blink")
 		"ping", "homing", "stroke", "ball", "clone":
 			Skills.begin(self, f, m)
+		"glyph":
+			Ultimates.shoot_glyph(self, f)
 		"evade":
 			say(f, "EVADE")
 			sound.emit("whoosh")
@@ -529,6 +534,11 @@ func step_things() -> void:
 	for f in fighters:
 		f.marker = Skills.marker(self, f)
 		f.incoming = things.any(func(q): return q.owner != f and q.kind in ["runner", "program", "message", "ping", "homing", "prim"] and q.get("vel", Vector2.ONE) != Vector2.ZERO and absf(q.pos.x - f.pos.x) < 2.6)
+		f.orbit = things.filter(func(q): return q.kind == "glyph" and q.owner == f and q.held and q.life > 0).size()
+		f.glyph_in = Fighter.NO_GLYPH
+		for q in things:
+			if q.kind == "glyph" and q.owner != f and q.life > 0 and (f.pos.x - q.pos.x) * q.vel.x > 0.0:
+				f.glyph_in = mini(f.glyph_in, int(maxf(absf(q.pos.x - f.pos.x) - Fighter.HALF_WIDTH - 0.25, 0.0) / maxf(absf(q.vel.x), 1.0) * 60.0))
 		if f.is_active() and f.move.has("fire") and f.frame % 2 == 0:
 			var from := Vector3(f.pos.x + f.facing * 0.5, f.pos.y + 1.25, 0.1)
 			Fx.flame(self, from, from + Vector3(f.facing * rng.randf_range(2.2, 2.9), rng.randf_range(-0.6, 0.35), rng.randf_range(-0.3, 0.3)))

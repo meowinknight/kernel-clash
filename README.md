@@ -124,7 +124,7 @@ health wins. Everyone starts a round with 100 health.
 | **Evade** | Dash while stunned, with a full bar | Breaks out of the stun: away from the foe, or left or right with the stick. Untouchable for 26 frames |
 
 **More on parries.** A close attacker takes 6 damage and is stunned for 45 frames; a parried projectile just
-disappears. Pressing block again within 20 frames opens no new window, so mashing doesn't work. After a success
+disappears, except the characters of Tux's `cat /dev/random`, which fly back. Pressing block again within 20 frames opens no new window, so mashing doesn't work. After a success
 there is no such wait. Keep holding block after parrying the first hit of a volley to parry the rest too, as
 long as they follow within 50 frames of each other.
 
@@ -152,7 +152,7 @@ Falling off the map costs 20 health. You drop back in, and can't be hit for 1.5 
 
 | Fighter | From | Class | Skill (heavy button) | Special | Ultimate |
 |---|---|---|---|---|---|
-| **Tux** | Linux | Rushdown | Pogo | Belly slide | Boot sequence |
+| **Tux** | Linux | Rushdown | Pogo | Belly slide | Boot sequence or cat /dev/random |
 | **Gnu** | GNU | Heavy | | Coreutils and friends | Copyleft |
 | **Konqi** | KDE | Heavy | | Fire breath | Popups |
 | **Kiki** | Krita | Zoner | Brush stroke | Wet paint | Cut |
@@ -168,7 +168,12 @@ Falling off the map costs 20 health. You drop back in, and can't be hit for 1.5 
 - **Pogo.** Hops at the foe and bounces off when it hits, ready to go again. Up to 3 times before landing. In the
   air it dives down instead.
 - **Belly slide.** Slides across the stage, low enough to pass under projectiles, and pops the foe up.
-- **Boot sequence.** Mash light 3 times. Each press starts a service, which sends out a small sliding Tux.
+- Two ultimates, chosen on the select screen with up and down:
+  - **Boot sequence.** Mash light 3 times. Each press starts a service, which sends out a small sliding Tux.
+  - **cat /dev/random.** Five characters that never stop changing circle Tux wherever he goes. Each press of special
+    shoots one, for 7 damage. Getting hit loses those still circling. A parry doesn't destroy one: it changes sides and
+    flies back, 15% faster (up to double speed) and 3 damage stronger, without a limit. That can be parried too, and so
+    on. Each needs its own press of block; holding it only blocks.
 
 ### Gnu: Heavy
 
@@ -295,7 +300,20 @@ Kiki, Xue and Pidgin have no launcher or sweep, because their skill uses the sti
 - **Two players.** Two gamepads, a gamepad and the keyboard, or both on the keyboard.
 - **Play online.** Host a lobby, or pick one from the list. The host's *Map* and *Sudo pickup* settings count. Everyone
   plays with the player 1 controls. See [Online play](#online-play).
-- **Training.** No time limit, a dummy that heals, short cooldowns and a meter that fills by itself.
+- **Training.** No time limit, both fighters heal, short cooldowns and a meter that fills by itself. Pause to choose
+  what the dummy does.
+
+**The training dummy** has three settings, which can be combined:
+
+| Setting | Choices |
+|---|---|
+| Dummy | Stands, walks, jumps, repeats its light attack, heavy attack (or skill), special or ultimate, or fights back like the CPU |
+| Guard | Off, always blocks, blocks after the first hit, always parries, or random: nothing, a block or a parry for each attack |
+| After a hit | Nothing, evades (its bar is always full), or hits back with a light as soon as it can, also after a block |
+
+- *Blocks after first hit* shows whether a combo is real: whatever it blocks was escapable.
+- *Always blocks* can still be guard broken. *Always parries* also returns the characters of `cat /dev/random`.
+- It can't guard in the air or during its own attacks.
 
 **The training dummy's colour** tells you about your combo:
 
@@ -362,6 +380,7 @@ Controls ──> command dictionaries ──> Duel.tick()
 | `scripts/duel.gd` | One match: rounds, hits, specials, things on the map, the combo judge |
 | `scripts/skills.gd` | Class skills, Pidgin's shots, and what the CPU does with its class |
 | `scripts/ultimates.gd` | One small class per ultimate |
+| `scripts/dummy.gd` | What the training dummy does |
 | `scripts/controls.gd` | Gamepad, keyboard and CPU, all turned into commands |
 | `scripts/online.gd` | Online play: lobby screens, starting matches, rematches |
 | `scripts/chat.gd`, `typing.gd` | The chat lines, and typing with a keyboard or gamepad |
@@ -449,7 +468,7 @@ how loud each is. Only use songs whose license allows it, and add them to `CREDI
 | `tools/test.sh` | All checks, in parallel: the rules, the real app with every map and the arcade ladder, and every fighter against every other, played by the CPU |
 | `tools/wins.py FILE` | Adds up the CPU wins from saved output of `test.sh`, for balancing |
 | `tools/build.sh` | Makes the Linux and Windows builds |
-| `./godot res://tools/shots.tscn -- FOLDER skills` | Takes screenshots. Also `menus`, `moves`, `ults`, `new`, `maps`, `parry`, `art` and more |
+| `./godot res://tools/shots.tscn -- FOLDER skills` | Takes screenshots. Also `menus`, `moves`, `ults`, `new`, `maps`, `parry`, `random`, `art` and more |
 | `./godot res://tools/perf.tscn -- Portage` | Measures the frame rate on a map |
 | `tools/spm2glb.py` | Converts SuperTuxKart models to `.glb` |
 | `tools/make_audio.py` | Generates the sounds |

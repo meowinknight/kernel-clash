@@ -45,7 +45,7 @@ static func common(info: Dictionary) -> Dictionary:
 
 static var DATA := {
 	"tux": {"name": "TUX", "class": "Rushdown", "height": 1.65, "hover": 0.0, "color": Color(0.35, 0.75, 1.0), "speed": 5.6, "jump": 11.5,
-		"ults": [["Boot sequence", "Press light 3 times. Each press sends out a small Tux."]],
+		"ults": [["Boot sequence", "Press light 3 times. Each press sends out a small Tux."], ["cat /dev/random", "5 characters circle Tux. Press special to shoot one. A parry sends it back, faster and harder."]],
 		"special_name": "Belly slide", "about": "Slides across the stage on his belly, under projectiles.",
 		"light": light(5, 5, 1.1), "heavy": heavy("kick", 11, 12, 1.4),
 		"skill_name": "Pogo", "skill_about": "Hop onto the foe, bounce off, go again.",

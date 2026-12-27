@@ -2,7 +2,7 @@ class_name Skills
 # The moves that make each class different: the "skill" that replaces heavy, and Pidgin's shots.
 # begin() is called when such a move comes out, step() every frame for what it left behind.
 
-const PROJECTILES := ["program", "message", "lob", "ping", "homing", "runner", "prim"]
+const PROJECTILES := ["program", "message", "lob", "ping", "homing", "runner", "prim", "glyph"]
 const BALLS := 2
 const STROKES := 2
 const BALL_HIT := {"damage": 10, "stun": 28, "push": Vector2(6, 5)}
@@ -97,7 +97,7 @@ static func step(d: Duel, t: Dictionary, foe: Fighter) -> void:
 			if t.life < 15:
 				return
 			for o in d.things:   # paint over whatever the foe throws
-				if o.owner != t.owner and o.kind in PROJECTILES and o.life > 0 and t.points.any(func(p): return p.distance_to(o.pos) < 0.45):
+				if o.owner != t.owner and o.kind in PROJECTILES and not o.get("held", false) and o.life > 0 and t.points.any(func(p): return p.distance_to(o.pos) < 0.45):
 					o.life = 0
 					d.burst(Vector3(o.pos.x, o.pos.y, 0.4), t.color, 8, 0.8)
 			var body := foe.hurtbox().grow(0.1)

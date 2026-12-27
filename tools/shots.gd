@@ -83,6 +83,43 @@ func _ready() -> void:
 			else:
 				await wait(s[5])
 			await snap(s[0])
+	elif args[1] == "dummy":   # the training dummy's options
+		await start(0, 1, -2, 2)
+		await snap("t1_start")
+		app.dummy.guard = 2
+		app.dummy.does = 6
+		app.open_pause("Paused")
+		app.cursor = 2
+		app.paint_menu()
+		await wait(5)
+		await snap("t2_options")
+	elif args[1] == "random":   # Tux's character missiles
+		app.show_select("cpu")
+		app.picks = [0, 1]
+		app.ult_picks = [1, 0]
+		app.paint_select()
+		await wait(35)
+		await snap("r1_select")
+		await start(0, 1, -3.0, 2.5)
+		var f: Fighter = app.duel.fighters[0]
+		var foe: Fighter = app.duel.fighters[1]
+		f.ult_pick = 1
+		f.meter = 100
+		press(0, "special")
+		await wait(50)
+		await snap("r2_orbit")
+		await wait(12)
+		await snap("r2_later")
+		press(0, "special")
+		for n in 200:   # hit nothing, send the first one back
+			await wait(1)
+			var near: Array = app.duel.things.filter(func(t): return t.kind == "glyph" and t.owner == f and not t.held and foe.glyph_in < 4)
+			if not near.is_empty():
+				app.duel.parry(foe, 1, false)
+				Ultimates.return_glyph(app.duel, near[0], foe)
+				break
+		await wait(14)
+		await snap("r3_return")
 	elif args[1] == "moves":
 		for q in [["m1_launch", 0, 1, {"heavy": true, "y": 1.0}, 26, 0.0], ["m2_sweep", 3, 4, {"heavy": true, "y": -1.0}, 14, 0.0], ["m3_air", 2, 5, {"light": true}, 9, 1.4], ["m4_dive", 8, 6, {"heavy": true}, 14, 2.2]]:
 			await start(q[1], q[2], -0.55, 0.55)

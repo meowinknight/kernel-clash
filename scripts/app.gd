@@ -37,6 +37,7 @@ var select_wait := 0
 var clock := 0.0
 var fade: ColorRect
 var online := Online.new(self)
+var dummy := Dummy.new()
 
 func _ready() -> void:
 	Engine.physics_ticks_per_second = 60
@@ -333,9 +334,9 @@ func steer_select(who: int, m: Dictionary) -> void:
 	paint_select()
 
 # A line of text that goes away by itself.
-func toast(text: String) -> void:
-	var l := Ui.label(ui, text, 24, Rect2(-500, 74, 1000, 40))
-	get_tree().create_timer(6.0).timeout.connect(func(): if is_instance_valid(l): l.queue_free())
+func toast(text: String, y := 74) -> void:
+	var l := Ui.label(ui, text, 24, Rect2(-500, y, 1000, 40))
+	l.create_tween().tween_callback(l.queue_free).set_delay(6.0)   # its own, so it ends with the screen
 
 # ---- matches ----
 
@@ -363,6 +364,8 @@ func start_match(shared := {}) -> void:
 	ui.add_child(hud)
 	hud.setup(duel, faces)
 	hud.overlay.alone = [mode != "versus", false] if mode != "online" else [hud.you == 0, hud.you == 1]
+	if mode == "training":
+		toast("Pause to change what the dummy does", 124)
 	if hud.you == 1:   # you always use the first controls
 		duel.glyphs.reverse()
 
@@ -390,7 +393,11 @@ func open_pause(title: String) -> void:
 		menu(pause_ui, [go, [fixed("Main menu"), show_title]], 380, -200, Vector2(0.5, 0))
 		return
 	var first := [fixed("Rematch"), func(): close_pause(); duel.rematch()] if title == "" else [fixed("Resume"), close_pause]
-	menu(pause_ui, [first, [fixed("Character select"), func(): show_select(mode)], [fixed("Main menu"), show_title]], 380, -200, Vector2(0.5, 0))
+	var rows := [first, [fixed("Character select"), func(): show_select(mode)], [fixed("Main menu"), show_title]]
+	if mode == "training":
+		menu(pause_ui, rows.slice(0, 1) + dummy.options() + rows.slice(1), 310, -260, Vector2(0.5, 0), 520)
+		return
+	menu(pause_ui, rows, 380, -200, Vector2(0.5, 0))
 
 func close_pause() -> void:
 	paused = false
@@ -418,6 +425,8 @@ func run_fight() -> void:
 		b = controls[1].human()
 	elif mode in ["cpu", "arcade"] and duel.phase == "fight" and duel.freeze == 0:
 		b = controls[1].cpu(duel.fighters[1], duel.fighters[0], duel.danger_for(duel.fighters[1]))
+	elif mode == "training" and duel.freeze == 0:
+		b = dummy.command(duel, duel.fighters[1], duel.fighters[0], controls[1])
 	duel.tick(a, b)
 	if duel.phase == "match" and duel.phase_frame > 50:
 		open_pause("")

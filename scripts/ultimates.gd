@@ -10,6 +10,10 @@ const SHADOW_HIT := {"damage": 7, "stun": 12, "push": Vector2(1, 0), "no_meter":
 const PEER_HIT := {"damage": 6, "stun": 18, "push": Vector2(2.5, 3), "no_meter": true}
 const MESSAGE_HIT := {"damage": 5, "stun": 16, "push": Vector2(1.5, 1), "no_meter": true}
 const BREACH_HIT := {"damage": 9, "stun": 36, "push": Vector2(0, 3), "no_meter": true}
+const GLYPH_HIT := {"damage": 7, "stun": 16, "push": Vector2(2, 1), "no_meter": true}
+const GLYPH_SPEED := 9.0
+const GLYPH_FASTEST := 18.0
+const GLYPH_GROWS := 3          # damage added by every parry, without a limit
 const PLEDGE_TIME := 300
 const BREACHES := 3             # violations before the pledge is over
 const PAINT_TIME := 180
@@ -19,7 +23,7 @@ const BOOT_HEAL := 12
 
 static func make(id: String, pick: int) -> Base:
 	match id:
-		"tux": return Boot.new()
+		"tux": return Garbage.new() if pick == 1 else Boot.new()
 		"gnu": return Copyleft.new()
 		"konqi": return Popups.new()
 		"kiki": return Cut.new()
@@ -139,6 +143,26 @@ class Boot extends Mash:
 				finish()
 			else:
 				f.fizzle()
+
+# Tux, second choice: random characters circle him, and every press of special shoots one. Getting
+# hit loses those that are left. A parry sends one back, see "glyph" below.
+class Garbage extends Base:
+	const COUNT := 5
+	# First and last code point of each range. Only signs that nearly every system has a font for.
+	const RANGES := [[0xA1, 0xAC], [0xBF, 0xFF], [0x391, 0x3A1], [0x3B1, 0x3C9], [0x410, 0x44F], [0x2190, 0x2195], [0x2591, 0x2593], [0x21, 0x40]]
+
+	func run(_cmd: Dictionary) -> void:
+		for i in COUNT:
+			d.add_thing("glyph", Fx.glyph(sign_of_noise(), f.info.color), {"owner": f, "move": GLYPH_HIT, "vel": Vector2.ZERO, "held": true, "life": 400, "age": 0, "returns": 0, "beat": i, "pos": f.pos})
+		d.say(f, "$ cat /dev/random")
+		d.sound.emit("summon")
+		finish(6)
+
+	static func sign_of_noise() -> String:   # only for show, so not from the rng of the fight
+		var r: Array = RANGES[randi() % RANGES.size()]
+		return String.chr(randi_range(r[0], r[1]))
+
+	func pose() -> String: return "summon"
 
 # Xue, second choice: mash the light button three times to jump into TTY3, then walk and jump around in it while it boots. At the login prompt
 # she leaps back out from wherever she is, hitting whoever stands there.
@@ -475,6 +499,37 @@ static func step_thing(d: Duel, t: Dictionary, foe: Fighter) -> void:
 					t.life = 0
 			t.node.position = Vector3(t.pos.x, t.pos.y + (sin(t.delay * 0.2) * 0.05 if t.delay > 0 else 0.0), 0.1)
 			t.node.scale = Vector3.ONE * (1.25 if t.delay > 0 and t.delay < 10 else 1.0)
+		"glyph":
+			# Circles its owner until it is shot, then homes in a little. A parry makes it the other fighter's: faster, harder, and on its way back.
+			t.age += 1
+			if (t.age + t.beat) % 3 == 0:   # 20 new signs a second, not all at once
+				t.node.text = Garbage.sign_of_noise()
+			var goal := foe.pos + Vector2(0, 0.9)
+			var deep := 0.2
+			if t.held:
+				t.life += 1   # waits as long as it takes
+				if t.owner.state in ["hit", "dizzy", "ko"]:
+					t.life = 0
+					d.burst(Vector3(t.pos.x, t.pos.y, 0.3), t.owner.info.color, 6, 0.6)
+				var angle: float = TAU * t.beat / Garbage.COUNT + t.age * 0.07
+				t.pos = t.owner.pos + Vector2(Exact.cosine(angle) * 1.25, 1.0 - Exact.sine(angle) * 0.3)
+				deep = Exact.sine(angle) * 0.8   # behind him and in front of him
+			else:
+				var want := angle_difference(Exact.angle(t.vel), Exact.angle(goal - t.pos))
+				if absf(want) < PI / 2:   # once past the foe it does not turn around
+					t.vel = Exact.turned(t.vel, clampf(want, -0.035, 0.035))
+				t.pos += t.vel * Fighter.DT
+				if fighting and Rect2(t.pos - Vector2(0.25, 0.25), Vector2(0.5, 0.5)).intersects(foe.hurtbox()):
+					match d.strike(foe, t.move, 1 if t.vel.x >= 0 else -1):
+						"miss": pass
+						"parry": return_glyph(d, t, foe)
+						_: t.life = 0
+				elif t.pos.length() > 16.0 or d.arena.landed(t.pos, 0.1, t.vel.y < 0):
+					t.life = 0
+					d.burst(Vector3(t.pos.x, t.pos.y, 0.3), t.owner.info.color, 6, 0.6)
+			t.node.position = Vector3(t.pos.x, t.pos.y, deep)
+			t.node.scale = Vector3.ONE * (0.75 if t.held else 1.0 + minf(t.returns * 0.08, 0.5))
+			t.node.rotation.z = 0.0 if t.held else sin(t.age * 0.35) * 0.3
 		"line":
 			t.age += 1
 			if t.age == LINE_DELAY:
@@ -522,3 +577,32 @@ static func step_thing(d: Duel, t: Dictionary, foe: Fighter) -> void:
 				if touch and d.strike(foe, PAINT_HIT, 1 if foe.pos.x >= t.owner.pos.x else -1) == "hit":
 					foe.paint = PAINT_TIME
 					foe.paint_color = t.color
+
+# Shoot the circling character that is closest to the foe.
+static func shoot_glyph(d: Duel, f: Fighter) -> void:
+	var goal := d.foe_of(f).pos + Vector2(0, 0.9)
+	var best := {}
+	for t in d.things:
+		if t.kind == "glyph" and t.owner == f and t.held and t.life > 0 and (best.is_empty() or t.pos.distance_squared_to(goal) < best.pos.distance_squared_to(goal)):
+			best = t
+	if best.is_empty():
+		return
+	best.held = false
+	best.vel = (goal - best.pos).normalized() * GLYPH_SPEED
+	d.sound.emit("throw")
+
+# The one who parried it is its owner now. Each of these needs its own press: holding block does
+# not parry the next one, or a rally would play itself.
+static func return_glyph(d: Duel, t: Dictionary, who: Fighter) -> void:
+	who.parry_left = 0
+	who.parry_chain = false
+	t.owner = who
+	t.returns += 1
+	t.life = 400
+	t.move = t.move.duplicate()
+	t.move.damage += GLYPH_GROWS
+	var to := d.foe_of(who).pos + Vector2(0, 0.9)
+	t.vel = (to - t.pos).normalized() * minf(t.vel.length() * 1.15, GLYPH_FASTEST)
+	Fx.tint_glyph(t.node, who.info.color)
+	if t.returns > 1:
+		d.say(who, "RALLY %d" % t.returns)

@@ -60,6 +60,20 @@ func _ready() -> void:
 	get_tree().quit(mini(failed, 1))
 
 func rules() -> void:
+	for id in Roster.ORDER:   # a loose hand or foot would stay behind when the limb moves
+		var rig := Rig.new()
+		add_child(rig)
+		rig.setup(id)
+		var loose := []
+		for limb in ["arm_l", "arm_r", "leg_l", "leg_r"]:
+			for part in rig.info[limb]:
+				var at := rig.bone(part[1])
+				while at >= 0 and at != rig.bone(part[0]):
+					at = rig.skel.get_bone_parent(at)
+				if at < 0:
+					loose.append(part[1])
+		check("%s: arms and legs are in one piece %s" % [id, loose if loose else ""], loose.is_empty())
+		rig.free()
 	for id in Roster.ORDER:
 		for m in ["light", "heavy"]:
 			if m == "heavy" and Roster.DATA[id].has("skill"):
@@ -293,6 +307,7 @@ func rules() -> void:
 	check("tux: one press sends one", d.things.size() == 1 and a.state == "ult")
 	run(180)
 	check("tux: he stops if the others never come", a.ult == null and b.hp == 92)
+	garbage()
 	ultimate("konqi", "tux", -2, 2)
 	run(26)
 	check("konqi: opens 3 windows", b.locks == 3)
@@ -482,6 +497,7 @@ func rules() -> void:
 	run(200)
 	check("pidgin: landing gives the flaps back", a.grounded and a.charges == 3)
 
+	dummy()
 	# ---- the training dummy's colour ----
 	fight("gnu", "tux")
 	d.training = true
@@ -812,6 +828,18 @@ func flow() -> void:
 		app.start_match()
 		await step.call(130)
 		check("app: a match runs on " + app.MAPS[m], app.screen == "fight" and app.duel.phase == "fight")
+	app.mode = "training"
+	app.start_match()
+	await step.call(100)
+	app.open_pause("Paused")
+	check("training: the pause menu has the dummy's options", app.items.size() == 6)
+	app.items[2].adjust.call(-2)   # always parries
+	app.close_pause()
+	await step.call(5)
+	check("training: and they work", app.dummy.guard == 3 and app.duel.fighters[1].perfect and app.duel.fighters[1].blocking)
+	app.start_match()
+	await step.call(100)
+	check("training: also in the next match", app.duel.fighters[1].perfect)
 	app.show_select("arcade")
 	app.picks[0] = 7
 	app.locked[0] = true
@@ -836,6 +864,214 @@ func flow() -> void:
 	await step.call(3)
 	check("app: back to the title", app.screen == "title" and app.duel == null)
 	app.queue_free()
+
+# The training dummy's options.
+func dummy() -> void:
+	var brain := Controls.new(1)
+	var start := func(does: String, guard: String, after: String, p := "gnu", q := "puffy", gap := 1.1) -> Dummy:
+		fight(p, q, -gap / 2, gap / 2)
+		d.training = true
+		var it := Dummy.new()
+		it.does = Dummy.DOES.find(does)
+		it.guard = Dummy.GUARDS.find(guard)
+		it.after = Dummy.AFTER.find(after)
+		it.rng.seed = 5
+		brain.rng.seed = 5
+		return it
+	var go := func(it: Dummy, n: int, x := {}) -> void:
+		for i in n:
+			d.tick(x if i == 0 else {}, it.command(d, b, a, brain) if d.freeze == 0 else {})
+	for id in Roster.ORDER:   # every kind of attack against a dummy that always blocks or parries
+		for k in ["light", "heavy", "normal"]:
+			for guard in ["Always blocks", "Always parries"]:
+				var it: Dummy = start.call("Stands", guard, "Nothing", id)
+				go.call(it, 5)
+				var got := {}
+				d.sound.connect(func(s): got[s] = true)
+				go.call(it, 75, {k: true})
+				var bad: bool = got.has("hit") or got.has("heavy") or (got.has("block") if guard == "Always parries" else got.has("parry"))
+				check("dummy: %s against %s %s" % [guard.to_lower(), id, k], not bad)
+	var it: Dummy = start.call("Stands", "Off", "Nothing")
+	go.call(it, 60, {"light": true})
+	check("dummy: off means it is hit", b.hp == 94)
+	it = start.call("Stands", "Blocks after first hit", "Nothing")
+	go.call(it, 24, {"light": true})
+	check("dummy: the first hit lands", b.hp == 94)
+	b.pos.x = a.pos.x + 1.1
+	go.call(it, 20, {"light": true})
+	check("dummy: and a late second one is blocked", b.hp == 93)
+	go.call(it, 150)
+	b.pos.x = a.pos.x + 1.1
+	go.call(it, 12, {"light": true})
+	check("dummy: until the combo is over", b.hp == 94)
+	it = start.call("Stands", "Off", "Evades")
+	for n in 3:
+		b.pos.x = a.pos.x + 1.1
+		b.dash_wait = 0
+		var dashed := false
+		go.call(it, 1, {"light": true})
+		for i in 25:
+			go.call(it, 1)
+			dashed = dashed or b.state == "dash"
+		check("dummy: evades hit %d" % (n + 1), dashed)
+		go.call(it, 60)
+	it = start.call("Stands", "Always blocks", "Hits back")
+	go.call(it, 60, {"heavy": true})
+	check("dummy: hits back after a block", a.hp < 100 and b.hp >= 97)
+	for does in ["Light attack", "Heavy attack", "Special", "Ultimate"]:
+		it = start.call(does, "Off", "Nothing", "tux", "emule", 1.1)
+		var times := [0]
+		b.cue.connect(func(s): times[0] += int(s == ("bell" if does == "Ultimate" else "whoosh")))
+		for n in 500:
+			a.pos.x = -0.55
+			go.call(it, 1)
+		check("dummy: repeats its %s (%d times)" % [does.to_lower(), times[0]], times[0] >= 2)
+	it = start.call("Walks", "Off", "Nothing", "tux", "gnu", 3.0)
+	var places := {}
+	for n in 600:
+		go.call(it, 1)
+		places[roundi(b.pos.x)] = true
+	check("dummy: walks around without falling", places.size() >= 4 and b.hp == 100 and b.pos.y == 0.0)
+	it = start.call("Jumps", "Off", "Nothing", "tux", "gnu", 3.0)
+	var top := 0.0
+	for n in 120:
+		go.call(it, 1)
+		top = maxf(top, b.pos.y)
+	check("dummy: jumps", top > 1.0)
+	it = start.call("Random", "Random", "Nothing")
+	it.does = 0
+	var answers := {}
+	d.sound.connect(func(s): answers[s] = true)
+	for n in 20:
+		b.pos.x = a.pos.x + 1.1
+		go.call(it, 80, {"light": true})
+	check("dummy: random guard does all three", answers.has("hit") and answers.has("block") and answers.has("parry"))
+	it = start.call("Fights back", "Off", "Nothing", "tux", "gnu", 3.0)
+	var low := 100
+	for n in 900:
+		go.call(it, 1)
+		low = mini(low, a.hp)
+	check("dummy: fights back", low < 100)
+	it = start.call("Ultimate", "Off", "Nothing", "gnu", "tux", 5.0)
+	b.ult_pick = 1
+	go.call(it, 700)
+	low = 100
+	for n in 300:
+		go.call(it, 1)
+		low = mini(low, a.hp)
+	check("dummy: Tux also shoots what circles him", low < 100)
+	ultimate("tux", "gnu", -3, 2, 1)
+	d.training = true
+	it = Dummy.new()
+	it.guard = 3
+	go.call(it, 40)
+	go.call(it, 1, {"special": true})
+	low = 100
+	for n in 200:
+		go.call(it, 1)
+		low = mini(low, a.hp)   # he heals again
+	check("dummy: always parries returns Tux's characters", b.hp == 100 and low == 90)
+
+# Tux's character missiles, and parrying them back and forth.
+func garbage() -> void:
+	var flying := func(who): return d.things.filter(func(t): return t.kind == "glyph" and t.owner == who and not t.held)
+	ultimate("tux", "gnu", -3, 2, 1)
+	run(36)
+	check("tux: 5 characters circle him, and he is free", d.things.size() == 5 and a.orbit == 5 and a.state == "free")
+	var seen := {}
+	for n in 20:
+		run(1)
+		seen[d.things[0].node.text] = true
+	check("tux: and keep changing (%d signs in 20 frames)" % seen.size(), seen.size() >= 4)
+	run(30, {"x": -1.0})
+	run(200)
+	check("tux: they follow him and wait", a.orbit == 5 and b.hp == 100 and d.things.all(func(q): return absf(q.pos.x - a.pos.x) < 1.3))
+	press("special")
+	run(10)
+	check("tux: special shoots one", a.orbit == 4 and flying.call(a).size() == 1)
+	run(90)
+	check("tux: which hurts", b.hp == 93 and a.orbit == 4)
+	a.meter = Fighter.MAX_METER
+	press("special")
+	run(20)
+	check("tux: a full meter waits until they are used up", a.orbit == 3 and a.meter == Fighter.MAX_METER)
+	press("normal")
+	check("tux: the other special button still slides", a.move == a.info.special and a.orbit == 3)
+	run(100)
+	a.blocking = true
+	a.facing = 1
+	a.take(b.info.light, -1)
+	run(2)
+	check("tux: a blocked hit does not cancel them", a.orbit == 3)
+	run(40)
+	a.pos.x = -3.0
+	b.pos.x = 3.0
+	press("special")
+	run(6)
+	a.take(b.info.light, -1)
+	run(2)
+	check("tux: a hit loses those still circling, not the one in flight", a.orbit == 0 and flying.call(a).size() == 1 and d.things.size() == 1)
+	ultimate("tux", "gnu", -3, 2, 1)
+	for n in 300:
+		run(1, {"special": a.orbit > 0 and n % 4 == 0})
+	check("tux: mashing shoots all 5 (%d damage)" % (100 - b.hp), b.hp <= 80 and b.hp >= 60 and d.things.is_empty())
+	ultimate("tux", "gnu", -3, 2, 1)
+	for n in 300:
+		run(1, {"special": a.orbit > 0 and n % 4 == 0}, {"block": true})
+	check("tux: they can be blocked", b.hp == 95 and a.hp == 100 and d.things.is_empty())
+	# Only one, shot right away.
+	var serve := func() -> Dictionary:
+		ultimate("tux", "gnu", -3, 2, 1)
+		run(36)
+		for t in d.things.slice(1):
+			t.life = 0
+		press("special")
+		run(5)
+		return d.things[0]
+	# Press block just in time, and let go again after the parry.
+	var answer := func(t: Dictionary, who: Fighter) -> bool:
+		for n in 200:
+			var near: bool = t.owner != who and who.glyph_in <= 4
+			run(1, {"block": near and who == a}, {"block": near and who == b})
+			if t.owner == who:
+				return true
+		return false
+	var t: Dictionary = serve.call()
+	check("glyph: a parry changes its owner", answer.call(t, b) and b.hp == 100 and t.vel.x < 0 and t.move.damage == 10)
+	run(120)
+	check("glyph: and it hits the one who sent it", a.hp == 90 and b.hp == 100 and d.things.is_empty())
+	t = serve.call()
+	var rally := 0
+	var speeds := []
+	for n in 12:
+		if not answer.call(t, b if n % 2 == 0 else a):
+			break
+		rally += 1
+		speeds.append(t.vel.length())
+	check("glyph: a rally can go on (%d)" % rally, rally == 12 and a.hp == 100 and b.hp == 100)
+	check("glyph: every parry adds damage (%d after 12), the speed has a limit" % t.move.damage, speeds[1] > speeds[0] and speeds[11] <= Ultimates.GLYPH_FASTEST + 0.01 and t.move.damage == 7 + 12 * Ultimates.GLYPH_GROWS and Ultimates.GLYPH_HIT.damage == 7)
+	ultimate("tux", "gnu", -3, 2, 1)
+	run(36)
+	press("special")
+	run(16)
+	press("special")
+	while b.glyph_in > 4: run(1)
+	run(150, {"block": false}, {"block": true})
+	check("glyph: holding block parries only the first", b.hp < 100 and b.hp == 99 and a.hp == 90)
+	for level in 3:   # the CPU on both sides
+		var longest := 0
+		for n in 12:
+			t = serve.call()
+			var bots := [Controls.new(0), Controls.new(1)]
+			for i in 2:
+				bots[i].rng.seed = n * 2 + i
+				bots[i].level = level
+			while t.life > 0:
+				d.tick(bots[0].cpu(a, b), bots[1].cpu(b, a))
+			longest = maxi(longest, t.returns)
+		print("     longest CPU rally, level %d: %d" % [level, longest])
+		if level == 2:
+			check("glyph: the hard CPU can keep up a rally", longest >= 2)
 
 # Every fighter against every other, CPU driven.
 func matchups(shard: int, shards: int) -> void:

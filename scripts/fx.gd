@@ -348,3 +348,17 @@ static func bubble(text: String, color: Color) -> Node3D:
 	l.position.z = 0.08
 	root.add_child(l)
 	return root
+
+# One of Tux's character missiles, in the colour of whoever it belongs to.
+static func glyph(text: String, color: Color) -> Node3D:
+	var l := Label3D.new()
+	l.text = text
+	l.font_size = 120
+	l.pixel_size = 0.005
+	l.outline_size = 36
+	tint_glyph(l, color)
+	return l
+
+static func tint_glyph(l: Label3D, color: Color) -> void:
+	l.modulate = color.lerp(Color.WHITE, 0.25)
+	l.outline_modulate = color.darkened(0.8)

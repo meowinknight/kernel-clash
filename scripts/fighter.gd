@@ -23,6 +23,8 @@ const STAGE_THICK := 1.6
 const DASH_FRAMES := 14
 const MAX_METER := 100.0
 const NO_TELL := 9
+const NO_GLYPH := 999
+const SHOOT := {"pose": "throw", "startup": 3, "active": 1, "recovery": 12, "act": "glyph"}
 const HISTORY := 150            # frames that Undo can go back
 const UNDO_HEAL := 25
 
@@ -47,6 +49,7 @@ var block_held := false
 var since_block := 99
 var parry_left := 0
 var parry_chain := false        # the window is only open for as long as block stays held
+var perfect := false            # training dummy: parries everything it could have parried
 var invuln := 0
 var cooldown := 0
 var dash_wait := 0
@@ -82,6 +85,8 @@ var paint := 0          # frames left with paint in this player's view
 var paint_color := Color.WHITE
 var tell := NO_TELL     # side of Xue's coming strike, for the CPU
 var incoming := false   # something is flying at this fighter, for the CPU
+var orbit := 0          # characters circling this fighter: the special button shoots one
+var glyph_in := NO_GLYPH   # frames until a character missile arrives, for the CPU
 var past := []
 var arena: Arena
 var floor: Arena.Floor  # the one stood on last
@@ -281,7 +286,7 @@ func watch_block(cmd: Dictionary) -> void:
 
 # With the right timing anything can be parried, from any side, even what cannot be blocked.
 func can_parry() -> bool:
-	return parry_left > 0 and blocking and invuln == 0
+	return invuln == 0 and (parry_left > 0 and blocking or perfect and grounded and state in ["free", "blockstun"])
 
 func parry(direct: bool) -> void:
 	parry_left = PARRY_WINDOW if direct else PARRY_CHAIN
@@ -340,8 +345,15 @@ func start_action(x: float, y := 0.0) -> void:
 		_:
 			start_move(buffered)
 
-# "special" is the ultimate when the meter is full; "normal" is always the normal special.
+# "special" shoots what circles the fighter, or is the ultimate when the meter is full; "normal" is always the normal special.
 func start_move(k: String) -> void:
+	if k == "special" and orbit > 0:
+		buffered = ""
+		move = SHOOT
+		has_hit = false
+		connected = false
+		enter("attack")
+		return
 	if k in ["special", "normal"]:
 		if k == "special" and meter >= MAX_METER and grounded:
 			meter = 0
