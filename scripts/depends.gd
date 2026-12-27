@@ -25,6 +25,7 @@ func has_log() -> bool: return true
 func build() -> void:
 	starts = [-1.5, 1.5]
 	view = 9.2
+	keep_middle = true
 	pkg("glibc", "land", -2.4, 2.4, 0.0, 1.6, [])
 	pkg("openssl", "land", -6.6, -3.6, 0.0, 0.8, ["glibc"])
 	pkg("zlib", "land", 3.6, 6.6, 0.0, 0.8, ["glibc"])
@@ -92,11 +93,14 @@ func snap(p: Pkg, delay: int, duel) -> void:
 	list()
 
 func struck(victim: Fighter, damage: int) -> void:
+	var duel := get_parent()
+	if duel is Arena:   # GRUB booted this map
+		duel = duel.get_parent()
 	for p in pkgs:
 		if p.floor == victim.floor and p.state == "ok" and not p.needs.is_empty() and absf(victim.pos.y - p.floor.top) < 0.3:
 			p.wear = mini(p.wear + damage, TOUGH)
 			if p.wear >= TOUGH:
-				snap(p, SHAKE, get_parent())
+				snap(p, SHAKE, duel)
 			list()
 
 # The background is the dependency tree with the state of every package.
@@ -129,6 +133,7 @@ func draw() -> void:
 		elif p.state == "gone":   # the broken piece drops out of view, and blinks before it returns
 			p.fall += 0.012
 			n.visible = p.fall < 0.5 or (p.timer < 60 and p.timer > 0 and (p.timer / 5) % 2 == 0)
+			n.visible = n.visible and p.floor.right() > p.floor.left()
 			if p.fall < 0.5:
 				n.position.y -= p.fall * p.fall * 60.0
 		p.floor.tint(c)

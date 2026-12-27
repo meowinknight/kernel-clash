@@ -5,6 +5,7 @@ var duel: Duel
 var bars := []
 var trails := [100.0, 100.0]
 var combos := []
+var losses := []     # the moves Tux removed
 var timer: Label
 var overlay := Overlay.new()
 var you := -1        # online: which fighter is yours
@@ -34,6 +35,8 @@ func setup(d: Duel, faces: Dictionary) -> void:
 			HORIZONTAL_ALIGNMENT_LEFT if left else HORIZONTAL_ALIGNMENT_RIGHT)
 		Ui.label(self, players[i], 17, Rect2(-524, 98, 300, 26) if left else Rect2(224, 98, 300, 26), Vector2(0.5, 0),
 			HORIZONTAL_ALIGNMENT_LEFT if left else HORIZONTAL_ALIGNMENT_RIGHT, Chat.COLORS[i])
+		losses.append(Ui.label(self, "", 17, Rect2(-524, 122, 460, 26) if left else Rect2(64, 122, 460, 26), Vector2(0.5, 0),
+			HORIZONTAL_ALIGNMENT_LEFT if left else HORIZONTAL_ALIGNMENT_RIGHT, Color(1, 0.4, 0.35)))
 		combos.append(Ui.label(self, "", 34, Rect2(40, 170, 420, 60) if left else Rect2(-460, 170, 420, 60), Vector2(0 if left else 1, 0),
 			HORIZONTAL_ALIGNMENT_LEFT if left else HORIZONTAL_ALIGNMENT_RIGHT))
 	timer = Ui.label(self, "", 46, Rect2(-60, 16, 120, 60))
@@ -79,6 +82,8 @@ func refresh() -> void:
 		var hp: float = duel.fighters[i].hp
 		trails[i] = hp if hp > trails[i] else move_toward(trails[i], hp, 0.6 if duel.fighters[i].state != "hit" else 0.0)
 		bars[i].queue_redraw()
+		var f: Fighter = duel.fighters[i]
+		losses[i].text = "" if f.removed.is_empty() else "removed: " + ", ".join(f.removed.map(f.move_name))
 		combos[i].text = duel.combo_text[i]
 		combos[i].modulate.a = clampf(2.0 - duel.combo_age[i] / 45.0, 0, 1)
 	timer.text = "∞" if duel.training else str(ceili(maxi(duel.time_left, 0) / 60.0))
@@ -86,7 +91,9 @@ func refresh() -> void:
 	match duel.phase:
 		"intro": text = "FINAL ROUND" if duel.wins == [1, 1] else "ROUND %d" % (duel.wins[0] + duel.wins[1] + 1)
 		"fight": text = "FIGHT!" if duel.phase_frame < 40 else ""
-		"over": text = duel.last_result
+		"over":
+			var leaving: bool = maxi(duel.wins[0], duel.wins[1]) >= 2 and duel.dump < Duel.DUMP_WAIT and duel.fighters.any(func(f): return f.flung)
+			text = duel.last_result if not leaving or duel.phase_frame < 20 else ""   # do not cover the one who flies
 		"match": text = "%s WINS!" % duel.fighters[0 if duel.wins[0] > duel.wins[1] else 1].info.name
 	if text != last_banner:
 		last_banner = text

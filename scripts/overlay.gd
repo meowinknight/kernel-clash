@@ -23,11 +23,39 @@ func over(f: Fighter, height: float) -> Vector2:
 	var cam := get_viewport().get_camera_3d()
 	return cam.unproject_position(f.get_parent().to_global(Vector3(f.pos.x, f.pos.y + height, 0))) if cam else Vector2.ZERO
 
+# Wilber's selection: dashes that march around the part of the map that will go.
+func draw_selection() -> void:
+	var arena := duel.arena
+	var cam := get_viewport().get_camera_3d()
+	if arena.going < 0 or cam == null:
+		return
+	var t := arena.third(arena.going)
+	t = Vector2(maxf(t.x, arena.span.x), minf(t.y, arena.span.y))
+	var open := smoothstep(0.0, 1.0, clampf((arena.crop_in - 60) / 35.0, 0, 1)) * 5.0   # closes in
+	var at := []
+	for p in [Vector2(t.x - open, 5.2 + open), Vector2(t.y + open, 5.2 + open), Vector2(t.y + open, -1.7 - open), Vector2(t.x - open, -1.7 - open)]:
+		at.append(cam.unproject_position(arena.to_global(Vector3(p.x, p.y, 2.5))))
+	const DASH := 12.0
+	for i in 4:
+		var from: Vector2 = at[i]
+		var to: Vector2 = at[(i + 1) % 4]
+		var long := from.distance_to(to)
+		var way := (to - from).normalized()
+		draw_line(from, to, Color.BLACK, 4.0)
+		var x := fmod(duel.clock * 40.0, DASH * 2) - DASH * 2
+		while x < long:
+			if x + DASH > 0.0:
+				draw_line(from + way * maxf(x, 0.0), from + way * minf(x + DASH, long), Color.WHITE, 4.0)
+			x += DASH * 2
+
 func _draw() -> void:
+	draw_selection()
 	for i in 2:
 		var f: Fighter = duel.fighters[i]
 		if f.paint > 0:
 			draw_paint(f, alone[i])
+		if f.crashed > 0:
+			draw_crash(f)
 		for n in f.locks:
 			draw_window(f, n, alone[i], duel.glyphs[i].call("light"), n == f.locks - 1)
 
@@ -44,8 +72,15 @@ func draw_window(f: Fighter, n: int, whole: bool, button: String, top: bool) -> 
 	text("×", at + Vector2(s.x - 24, 23), 24, Color.WHITE)
 	text("Are you still fighting?", at + Vector2(20, 76), 20, Ui.INK)
 	if top:
-		draw_rect(Rect2(at + Vector2(20, s.y - 60), Vector2(150, 40)), Ui.GRAY)
+		draw_rect(Rect2(at + Vector2(20, s.y - 60), Vector2(140 + button.length() * 10, 40)), Ui.GRAY)
 		text("%s  Close" % button, at + Vector2(38, s.y - 33), 20, Color.WHITE)
+
+# KDE's crash handler, above whoever crashed.
+func draw_crash(f: Fighter) -> void:
+	var s := DrKonqi.SIZE * DrKonqi.K
+	var at := over(f, f.info.height + f.info.hover + 0.1) - Vector2(s.x / 2, s.y)
+	at = at.clamp(Vector2(10, 112), size - s - Vector2(10, 10))
+	DrKonqi.draw(self, at.round(), f.info.name.capitalize(), 1.0 - f.crashed / float(Ultimates.CRASH_TIME))
 
 func draw_paint(f: Fighter, whole: bool) -> void:
 	var c := Color(f.paint_color, clampf(f.paint / 30.0, 0, 1))

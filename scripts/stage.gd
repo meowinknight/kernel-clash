@@ -39,6 +39,7 @@ func _ready() -> void:
 # Switch to a match's map, or back to the plain platform when given null.
 func show_arena(arena: Arena) -> void:
 	slab.visible = arena == null
+	Fx.cartoon(arena != null and arena.paper, get_tree().root)
 	tty.arena = arena if arena and arena.has_log() else null
 	tty.visible = tty.arena != null
 	back.visible = tty.visible
@@ -47,7 +48,8 @@ func show_arena(arena: Arena) -> void:
 		tty.lines.clear()
 		tty.flash = 0.0
 		tty.advance(0.0)
-		arena.line.connect(tty.add_event)
+		if not arena.line.is_connected(tty.add_event):   # a map can come back
+			arena.line.connect(tty.add_event)
 
 # While Xue is away the background is TTY3; progress is -1 when nobody is.
 func show_boot(progress: float) -> void:

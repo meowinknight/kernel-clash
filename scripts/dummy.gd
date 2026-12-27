@@ -65,7 +65,8 @@ func command(d: Duel, me: Fighter, foe: Fighter, brain: Controls) -> Dictionary:
 	var toward := signf(foe.pos.x - me.pos.x)
 	match what:
 		"Walks":
-			if wait <= 0 or me.arena.top_at(me.pos.x + side * 0.7, me.pos.y) == Arena.NONE or me.arena.wall(me.pos, side):
+			var goes := -side if me.mangled > 0 else side
+			if wait <= 0 or me.arena.top_at(me.pos.x + goes * 0.7, me.pos.y) == Arena.NONE or me.arena.wall(me.pos, goes):
 				side = -side
 				wait = REST * 2
 			return {"x": float(side)}

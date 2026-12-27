@@ -22,6 +22,9 @@ const STAGE_HALF := 6.5
 const STAGE_THICK := 1.6
 const DASH_FRAMES := 14
 const MAX_METER := 100.0
+const PAPER_GRAVITY := 0.72
+const PAPER_PUSH := 1.3
+const PAPER_FPS := 12
 const NO_TELL := 9
 const NO_GLYPH := 999
 const SHOOT := {"pose": "throw", "startup": 3, "active": 1, "recovery": 12, "act": "glyph"}
@@ -69,6 +72,30 @@ var aim := Vector2.RIGHT
 var marker := Vector2.INF   # own ball or clone waiting on the map, for the CPU
 var extra := {}         # launcher, sweep and air attacks
 var root := 0           # frames of sudo left
+var root_ready := false # has not used the ultimate that comes with it
+var armed := 0          # frames left in which Tux's next hit removes moves
+var rolled := 0         # frames left rolled up by Xue: flat, can only walk and jump
+var pounce := 0         # frames left in which Pidgin answers every attack before it lands
+var pounce_rest := 0
+var queued := 0         # frames left in which this player's buttons go into eMule's queue
+var queue := []         # [when it comes out, button, x, y]
+var queue_clock := 0
+var queue_block := []   # block, as it was held over the last second
+var crashed := 0        # frames left frozen by DrKonqi. A hit ends it early
+var multi := 0          # frames left in which Kiki paints everything six times
+var held := 0           # moved around by Suzanne while above 0
+var use := ""           # Larry's USE flag, and whether it is a + or a -
+var use_on := true
+var use_left := 0
+var built := 0          # how long the package he is compiling has been building
+var hold := false       # the special button is down
+var foe_at := Vector2.ZERO
+var flat := false       # a cardboard figure in Larry's paper world
+var spin := 0.0         # turning around like a card, only for show
+var looked := 1
+var beat := -1          # of the 12 a second that are drawn in the paper world
+var shown := ""         # the pose drawn last
+var removed := []       # this fighter's moves that are gone, see Ultimates.REMOVABLE
 var meter := 0.0        # full: the special button does the ultimate. Kept between rounds
 var ult: Ultimates.Base
 var ult_pick := 0       # which ultimate, for fighters with a choice
@@ -81,6 +108,8 @@ var lock_press := false
 var pledge := 0         # frames left in which most moves are violations
 var pledge_rest := 0
 var breaches := 0
+var mangled := 0        # frames left with Gnu's version of this player's config
+var remap := {}         # what each button does during that
 var paint := 0          # frames left with paint in this player's view
 var paint_color := Color.WHITE
 var tell := NO_TELL     # side of Xue's coming strike, for the CPU
@@ -90,6 +119,8 @@ var glyph_in := NO_GLYPH   # frames until a character missile arrives, for the C
 var past := []
 var arena: Arena
 var floor: Arena.Floor  # the one stood on last
+var ending := ""        # what became of whoever was knocked out in the paper world
+var flung := false      # lost the match: flies off the map, through everything
 var dropping := 0       # frames left of falling through thin platforms
 var clock := 0.0
 var rng := RandomNumberGenerator.new()
@@ -119,17 +150,45 @@ func reset(x: float, face: int) -> void:
 	buffered = ""
 	past.clear()
 	dropping = 0
+	flung = false
+	ending = ""
 	hidden = false
 	depth = 0.0
 	locks = 0
 	parry_left = 0
 	pledge = 0
+	mangled = 0
 	evade = EVADE_TIME
 	root = 0
+	root_ready = false
+	armed = 0
+	removed.clear()
+	rolled = 0
+	crashed = 0
+	multi = 0
+	held = 0
+	pounce = 0
+	pounce_rest = 0
+	use_left = 0
+	built = 0
+	queued = 0
+	queue.clear()
+	queue_block.clear()
 	paint = 0
 	tell = NO_TELL
 	refill()
 	enter("free")
+
+# Training: every bar full, and sudo.
+func fill_up() -> void:
+	hp = MAX_HP
+	guard = MAX_GUARD
+	evade = EVADE_TIME
+	meter = MAX_METER
+	cooldown = 0
+	refill()
+	root = Duel.SUDO_TIME
+	root_ready = true
 
 func refill() -> void:
 	charges = info.get("skill", {}).get("charges", 0)
@@ -139,6 +198,8 @@ func enter(s: String) -> void:
 	frame = 0
 
 func hurtbox() -> Rect2:
+	if rolled > 0:
+		return Rect2(pos.x - HALF_WIDTH, pos.y, HALF_WIDTH * 2, 0.65)
 	var tall := 0.8 if state == "attack" and move.get("ducks", false) else 1.6
 	return Rect2(pos.x - HALF_WIDTH, pos.y, HALF_WIDTH * 2, tall)
 
@@ -168,8 +229,21 @@ func face(foe: Fighter) -> void:
 		facing = 1 if foe.pos.x > pos.x else -1
 
 func step(cmd: Dictionary, foe: Fighter) -> void:
+	if held > 0:
+		held -= 1
+		vel = Vector2.ZERO
+		grounded = false
+		air_jump = true
+		buffered = ""
+		stun = Ultimates.HELD_STUN
+		enter("hit")
+		clock += DT
+		return
 	frame += 1
 	clock += DT
+	hold = cmd.get("hold", false)
+	foe_at = foe.pos
+	use_left = maxi(use_left - 1, 0)
 	invuln = maxi(invuln - 1, 0)
 	cooldown = maxi(cooldown - 1, 0)
 	dash_wait = maxi(dash_wait - 1, 0)
@@ -177,9 +251,19 @@ func step(cmd: Dictionary, foe: Fighter) -> void:
 	buffer_age += 1
 	since_jump += 1
 	root = maxi(root - 1, 0)
+	armed = maxi(armed - 1, 0)
+	rolled = maxi(rolled - 1, 0)
+	multi = maxi(multi - 1, 0)
+	if crashed > 0:
+		crashed -= 1
+		if crashed == 0:
+			restart()
+	pounce = maxi(pounce - 1, 0)
+	pounce_rest = maxi(pounce_rest - 1, 0)
 	evade = mini(evade + 1, EVADE_TIME)
 	remember(cmd)
 	paint = maxi(paint - 1, 0)
+	mangled = maxi(mangled - 1, 0)
 	if locks > 0:
 		run_locks()
 		cmd = {}
@@ -206,8 +290,8 @@ func step(cmd: Dictionary, foe: Fighter) -> void:
 				refill()
 			if grounded or info.has("turns"):
 				face(foe)
-			blocking = grounded and cmd.get("block", false)
-			var want: float = 0.0 if blocking else x * info.speed * (0.45 if slowed > 0 else 1.0)
+			blocking = grounded and cmd.get("block", false) and "block" not in removed and rolled == 0
+			var want: float = 0.0 if blocking else x * info.speed * (0.45 if slowed > 0 else 1.0) * flag("lto", 1.6, 0.6)
 			vel.x = move_toward(vel.x, want, (70.0 if grounded else 28.0) * DT)
 			if not blocking or buffered == "dash":
 				start_action(x, cmd.get("y", 0.0))
@@ -234,8 +318,83 @@ func step(cmd: Dictionary, foe: Fighter) -> void:
 				vel.x = move_toward(vel.x, 0, 18.0 * DT)
 	physics()
 
+# Gnu edits the config: every button does what another one should. Block still blocks.
+func mangle(dice: RandomNumberGenerator) -> void:
+	mangled = Ultimates.MANGLE_TIME
+	var to := Controls.PRESSED.duplicate()
+	for i in range(to.size() - 1, 0, -1):   # one big circle, so none stays what it was
+		var j := dice.randi_range(0, i - 1)
+		var was: String = to[i]
+		to[i] = to[j]
+		to[j] = was
+	remap.clear()
+	for i in to.size():
+		remap[Controls.PRESSED[i]] = to[i]
+	buffered = ""
+
+# After a crash everything has to load again.
+func restart() -> void:
+	crashed = 0
+	cooldown = info.special.cooldown
+	evade = 0
+	dash_wait = 60
+	if state == "dizzy":
+		enter("free")
+
+# What a command turns into with that config.
+func through_config(cmd: Dictionary) -> Dictionary:
+	if mangled == 0 or cmd.is_empty():
+		return cmd
+	var out := turned(cmd)
+	for k in remap:
+		out[remap[k]] = cmd.get(k, false)
+	return out
+
+# The opposite: what to send to get this command. For a CPU that sees through it.
+func against_config(cmd: Dictionary) -> Dictionary:
+	var out := turned(cmd)
+	for k in remap:
+		out[k] = cmd.get(remap[k], false)
+	return out
+
+func turned(cmd: Dictionary) -> Dictionary:
+	var out := cmd.duplicate()
+	for k in ["x", "y", "aim"]:
+		if out.has(k):
+			out[k] = -out[k]
+	return out
+
+# eMule's queue: a pressed button comes out QUEUE_WAIT frames later, with the direction held back then.
+# Walking is not delayed. What is still waiting when the time is over comes out as well.
+const QUEUE_WAIT := 60
+const QUEUE_SIZE := 6
+
+func through_queue(cmd: Dictionary) -> Dictionary:
+	if queued == 0 and queue.is_empty():
+		return cmd
+	var out := cmd.duplicate()
+	queue_clock += 1
+	if queued > 0:
+		queued -= 1
+		for k in Controls.PRESSED:
+			if out.get(k, false):
+				out[k] = false
+				if queue.size() < QUEUE_SIZE:
+					queue.append([queue_clock + QUEUE_WAIT, k, cmd.get("x", 0.0), cmd.get("y", 0.0)])
+		queue_block.append(cmd.get("block", false))
+		out.block = queue_block.pop_front() if queue_block.size() > QUEUE_WAIT else false
+		if queued == 0:
+			queue_block.clear()
+	while not queue.is_empty() and queue[0][0] <= queue_clock:
+		var e: Array = queue.pop_front()
+		out[e[1]] = true
+		out.y = e[3]
+		if absf(e[2]) > 0.3:
+			out.x = e[2]
+	return out
+
 func can_evade() -> bool:
-	return state in ["hit", "dizzy"] and evade >= EVADE_TIME and locks == 0
+	return state in ["hit", "dizzy"] and evade >= EVADE_TIME and locks == 0 and crashed == 0
 
 # Break out of a stun: away from the foe, or where the stick points, and untouchable for a moment.
 func run_evade(x: float, foe: Fighter) -> void:
@@ -275,6 +434,8 @@ func watch_block(cmd: Dictionary) -> void:
 	since_block += 1
 	var down: bool = cmd.get("block", false)
 	if down and not block_held:
+		if grounded and state == "free":
+			gone("block")
 		if since_block > PARRY_REST and not cmd.get("no_parry", false):
 			parry_left = maxi(parry_left, PARRY_WINDOW)
 		since_block = 0
@@ -286,7 +447,7 @@ func watch_block(cmd: Dictionary) -> void:
 
 # With the right timing anything can be parried, from any side, even what cannot be blocked.
 func can_parry() -> bool:
-	return invuln == 0 and (parry_left > 0 and blocking or perfect and grounded and state in ["free", "blockstun"])
+	return invuln == 0 and (parry_left > 0 and blocking or perfect and "block" not in removed and rolled == 0 and grounded and state in ["free", "blockstun"])
 
 func parry(direct: bool) -> void:
 	parry_left = PARRY_WINDOW if direct else PARRY_CHAIN
@@ -335,7 +496,9 @@ func start_action(x: float, y := 0.0) -> void:
 				buffered = ""
 				cue.emit("jump")
 		"dash":
-			if dash_wait == 0 and grounded:
+			if rolled > 0 or gone("dash"):
+				buffered = ""
+			elif dash_wait == 0 and grounded:
 				dash_dir = int(signf(x)) if absf(x) > 0.3 else facing
 				dash_wait = 45
 				invuln = maxi(invuln, 9)
@@ -347,6 +510,16 @@ func start_action(x: float, y := 0.0) -> void:
 
 # "special" shoots what circles the fighter, or is the ultimate when the meter is full; "normal" is always the normal special.
 func start_move(k: String) -> void:
+	if rolled > 0:
+		buffered = ""
+		return
+	if k == "special" and can_root_ult():
+		root_ready = false
+		buffered = ""
+		enter("ult")
+		cue.emit("bell")
+		act.emit(self, {"act": "ult", "root": true})
+		return
 	if k == "special" and orbit > 0:
 		buffered = ""
 		move = SHOOT
@@ -355,7 +528,7 @@ func start_move(k: String) -> void:
 		enter("attack")
 		return
 	if k in ["special", "normal"]:
-		if k == "special" and meter >= MAX_METER and grounded:
+		if k == "special" and meter >= MAX_METER and grounded and "ultimate" not in removed:
 			meter = 0
 			buffered = ""
 			enter("ult")
@@ -364,14 +537,41 @@ func start_move(k: String) -> void:
 			return
 		if cooldown > 0:
 			return
-		cooldown = info.special.cooldown
+		if gone("special"):
+			buffered = ""
+			return
+		cooldown = roundi(info.special.cooldown * flag("threads", 0.3, 1.5))
 		k = "special"
 	buffered = ""
+	if gone(k):
+		return
 	move = pick(k)
 	has_hit = false
 	connected = false
 	enter("attack")
 	cue.emit("whoosh")
+
+# Sudo comes with an ultimate that needs no meter, once.
+func can_root_ult() -> bool:
+	return has_root_ult() and grounded
+
+func has_root_ult() -> bool:
+	return root > 0 and root_ready and info.has("root") and not (id == "wilber" and arena.thirds_left() <= 1)
+
+# Tux removed that move: say so when it is tried.
+func gone(k: String) -> bool:
+	if k not in removed:
+		return false
+	act.emit(self, {"act": "gone"})
+	return true
+
+func move_name(k: String) -> String:
+	match k:
+		"light": return "Light attack"
+		"heavy": return info.get("skill_name", "Heavy attack")
+		"special": return info.special_name
+		"ultimate": return info.ults[ult_pick % info.ults.size()][0]
+	return k.capitalize()
 
 # The version of an attack for the direction held, or for being in the air.
 func pick(k: String) -> Dictionary:
@@ -404,8 +604,35 @@ func skill_ready() -> bool:
 	charges -= 1
 	return charges >= 0
 
+# What a USE flag does to a number right now.
+func flag(what: String, plus: float, minus: float) -> float:
+	return 1.0 if use_left == 0 or use != what else (plus if use_on else minus)
+
+# Larry stays in the wind-up while the button is held. The package itself is a thing of the duel.
+func run_compile() -> void:
+	if frame == 1:
+		built = 0
+		act.emit(self, {"act": "compile"})
+	if frame == move.startup and hold and built < Skills.MOST_BUILT:
+		frame -= 1
+		built += 1 if use_left == 0 or use != "threads" else (5 if use_on else use_left % 2)
+
 # The moving part of Tux's, Xue's and Pidgin's skills. Returns true if the move is over.
 func run_skill() -> bool:
+	if move.has("glide"):   # Larry as a paper plane: a hop, then he turns towards the foe
+		if frame == move.startup:
+			vel = Vector2(facing * move.glide * 0.75, 5.5 if grounded else 2.0)
+			grounded = false
+			cue.emit("whoosh")
+		elif is_active():
+			if connected or grounded:
+				frame = move.startup + move.active
+				vel *= 0.4
+			else:
+				var want := angle_difference(Exact.angle(vel), Exact.angle(foe_at + Vector2(0, 0.7) - pos))
+				vel = Exact.turned(vel.normalized() * move.glide, clampf(want, -move.steer, move.steer))
+				if absf(vel.x) > 0.5:
+					facing = int(signf(vel.x))
 	if move.has("hop"):
 		if connected:   # bounce off
 			vel = Vector2(facing * 2.5, 10.0)
@@ -453,6 +680,8 @@ func run_attack(_x: float) -> void:
 		vel.x = move_toward(vel.x, 0, 28.0 * DT)
 	if run_skill():
 		return
+	if move.has("compile"):
+		run_compile()
 	if frame == move.startup:
 		if move.has("lunge") and grounded:
 			vel.x = facing * move.lunge
@@ -518,11 +747,20 @@ func physics() -> void:
 	dropping = maxi(dropping - 1, 0)
 	if depth != 0.0:
 		return   # her ultimate moves her
+	if ending != "":
+		vel = Vector2.ZERO
+		return
 	var was := pos
 	if not grounded:
-		var light: float = info.get("gravity", 1.0) if state in ["free", "attack"] else 1.0
-		vel.y = maxf(vel.y - GRAVITY * light * DT, -18.0 if light == 1.0 else -8.0)
+		var light: float = minf(info.get("gravity", 1.0), PAPER_GRAVITY if flat else 1.0) if state in ["free", "attack"] else 1.0
+		if not (move.has("glide") and is_active()):   # a plane does not fall
+			vel.y = maxf(vel.y - GRAVITY * light * DT, -18.0 if light == 1.0 else -8.0)
 	pos += vel * DT
+	if flung:
+		grounded = false
+		if arena.floors.all(func(s): return pos.x > s.x1 + 1.5 or pos.x < s.x0 - 1.5):   # far enough, now down
+			vel.x *= 0.8
+		return
 	for s in arena.floors:
 		if s.on and pos.y < s.top:
 			collide(s, was)
@@ -546,14 +784,16 @@ func take(m: Dictionary, dir: int) -> String:
 		stun = m.stun / 2
 		enter("blockstun")
 		return "block"
+	if crashed > 0:
+		restart()
 	# Later hits of a combo do less, so nothing goes on forever.
-	hp = maxi(hp - maxi(1, roundi(m.damage * Exact.power(0.85, combo) * info.get("frail", 1.0))), 0)
+	hp = maxi(hp - maxi(1, roundi(m.damage * Exact.power(0.85, combo) * info.get("frail", 1.0) * flag("hardened", 0.4, 1.5))), 0)
 	combo += 1
 	buffered = ""   # an evade has to be pressed after the hit
 	if root > 0 and hp > 0:   # sudo: hurt, but not moved
 		rig.flash = 0.8
 		return "hit"
-	var push: Vector2 = m.push * info.get("weight", 1.0)
+	var push: Vector2 = m.push * info.get("weight", 1.0) * (PAPER_PUSH if flat else 1.0)
 	if state == "ult":
 		push = Vector2(maxf(push.x, 3.0), maxf(push.y, 2.5)) * 2.0   # the price of a failed ultimate
 	vel = Vector2(dir * push.x, push.y)
@@ -568,7 +808,7 @@ func take(m: Dictionary, dir: int) -> String:
 func glow(color: Color) -> void:
 	flash_color = color
 	rig.flash = 0.75
-	rig.overlay.albedo_color = Color(color, rig.flash)
+	rig.cover(Color(color, rig.flash))
 
 # Wilber's special. Returns where he was before.
 func undo() -> Vector2:
@@ -592,13 +832,47 @@ func respawn(damage: int) -> void:
 	past.clear()
 	enter("free" if hp > 0 else "ko")
 
+# How far to go in one picture that stands for several frames.
+func pace(speed: float, stepped: bool) -> float:
+	return 1.0 - pow(1.0 - speed, 60.0 / PAPER_FPS) if stepped else speed
+
 func draw() -> void:
+	visible = ending == ""
 	position = Vector3(pos.x, pos.y, depth)
+	scale = scale.lerp(Vector3(1.0, 0.3, 1.0) if rolled > 0 else (Vector3.ONE * 0.6 if held > 0 else Vector3.ONE), 0.25)
+	rotation.z = clock * 3.0 if held > 0 else 0.0
+	rig.select(held > 0)
+	if flung:   # tumbles around the middle of the body
+		rotation.z = -signf(vel.x) * frame * 0.28
+		position += Vector3(0, 0.8, 0) - Vector3(0, 0.8, 0).rotated(Vector3.BACK, rotation.z)
 	if rig.flash <= 0.0:
 		flash_color = Color.WHITE
+	# On paper they move smoothly, but only get a new picture 12 times a second.
+	var stepped := arena.paper
+	var fresh := not stepped or int(clock * PAPER_FPS) != beat
+	beat = int(clock * PAPER_FPS)
 	# Turn a little towards the camera so faces stay readable.
-	rig.rotation.y = lerp_angle(rig.rotation.y, facing * deg_to_rad(66), 0.3)
-	rig.visible = not hidden and (invuln < 10 or (invuln / 4) % 2 == 0)
+	if fresh:
+		rig.rotation.y = lerp_angle(rig.rotation.y, facing * deg_to_rad(66), pace(0.3, stepped))
+	rig.cut_out(flat)
+	if flat:   # pressed flat as seen from the front, and that sheet is what turns
+		if looked != facing:
+			spin = PI
+		rig.rotation.y = facing * deg_to_rad(66)
+		if fresh:
+			spin = lerpf(spin, 0.0, pace(0.22, true))
+		scale.z = Arena.FLAT
+		rotation.y = spin + (1.12 if state == "blockstun" or blocking and state == "free" else 0.0)
+		if not grounded and state in ["free", "attack"]:   # rocks in the air
+			rotation.z += sin(float(beat) / PAPER_FPS * 3.4) * 0.16
+		elif state == "ko":
+			scale.y = lerpf(scale.y, 0.5, 0.2)
+	else:
+		rotation.y = 0.0
+	looked = facing
+	rig.visible = not hidden and ending == "" and (invuln < 10 or (invuln / 4) % 2 == 0)
+	if rig.paper:
+		rig.paper.aim = vel
 	var p := "idle"
 	var speed := 0.25
 	match state:
@@ -608,7 +882,7 @@ func draw() -> void:
 			if frame < move.startup:
 				p = move.pose + "_wind"
 				speed = 0.35
-				if not Rig.POSES.has(p):
+				if not rig.knows(p):
 					p = "cast_wind" if move.pose != "dizzy" else "dizzy"
 			elif frame <= move.startup + move.active + 6 or not move.has("damage"):
 				p = move.pose
@@ -616,6 +890,8 @@ func draw() -> void:
 		"ult":
 			if ult:
 				p = ult.pose()
+				if p.begins_with("type"):
+					speed = 0.55
 		"dash":
 			p = "dash"
 			speed = 0.5
@@ -630,8 +906,16 @@ func draw() -> void:
 	rig.overlay.albedo_color = Color(paint_color if paint > 0 else flash_color, 0)
 	if paint > 0:
 		rig.flash = maxf(rig.flash, 0.6 * clampf(paint / 30.0, 0, 1))
+	elif armed > 0:
+		var pulse := 0.4 + 0.3 * sin(clock * (10.0 if armed > 90 else 20.0))   # faster near the end
+		rig.overlay.albedo_color = Color(1, 0.08, 0.05, 0) if id == "tux" else Color(info.color, 0)
+		rig.flash = maxf(rig.flash, pulse)
 	var walk := clampf((vel.length() if depth != 0.0 else absf(vel.x)) / info.speed, 0, 1) if (state == "free" and grounded) or depth != 0.0 else 0.0
-	rig.pose(p, speed, clock, walk)
+	if fresh or p != shown:   # a new pose never waits, so attacks can be seen coming
+		rig.pose(p, pace(speed, stepped), clock, walk)
+	else:
+		rig.fade()
+	shown = p
 	if tint.a > 0.0:
 		var lit := rig.flash if paint == 0 else 0.0   # a new hit shows through the combo colour
-		rig.overlay.albedo_color = tint.lerp(Color(flash_color, 0.85), lit)
+		rig.cover(tint.lerp(Color(flash_color, 0.85), lit))

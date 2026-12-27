@@ -21,11 +21,23 @@ Converted models keep their original license. Full original notices are in
 | eMule donkey | ZAQraven, Kinsu | CC BY-SA 3.0 |
 | Pidgin | Tobias "Tob" "cheleb" Beyrer, STKRudy85, chronomaster, Vincent "vlj" Lejeune | CC BY-SA 3.0 |
 
+Larry the Cow (Gentoo) is not a model but a drawing: `characters/larry_*.png` are made from
+`Larry-the-cow-full.svg` (https://wiki.gentoo.org/wiki/File:Larry-the-cow-full.svg) by Ethan Dunham and Matteo Pescarin,
+under CC BY-SA 2.5 (https://creativecommons.org/licenses/by-sa/2.5/). Changes: cut into pieces, hidden parts of a leg filled
+in, and converted to pictures that also hold the distance to the edge. These are under CC BY-SA 2.5 too. Gentoo is a trademark
+of the Gentoo Foundation, Inc. and Förderverein Gentoo e.V.; this game is not affiliated with them.
+
 License texts: https://creativecommons.org/licenses/by-sa/3.0/,
 https://www.gnu.org/licenses/gpl-3.0.html
 
 `art/gpl_logo.png` is the GPLv3 logo of the GNU project / Free Software Foundation
 (https://www.gnu.org/graphics/license-logos.html), with its white margin removed.
+
+`art/grub.fnt` and `art/grub.png` are a part of GNU Unifont, the font of GRUB (https://unifoundry.com/unifont/), by Roman
+Czyborra, Paul Hardy and others, under the SIL Open Font License 1.1, see `licenses/unifont.txt`.
+
+`art/comic_neue.ttf` is Comic Neue Bold by the Comic Neue Project Authors (https://github.com/crozynski/comicneue), under the
+SIL Open Font License 1.1, see `licenses/comic_neue.txt`.
 
 ## Music
 

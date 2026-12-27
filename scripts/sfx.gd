@@ -10,19 +10,38 @@ const SONGS := {"character_selection": -6.0, "free_software_song": -13.0, "urban
 var music := AudioStreamPlayer.new()
 var pool := []
 var playing := ""
-var volume := 8   # 0 to 10, applies to everything
+var music_volume := 8     # 0 to 10
+var effects_volume := 8
 
 func _ready() -> void:
+	for b in ["Music", "Effects"]:
+		if AudioServer.get_bus_index(b) < 0:
+			AudioServer.add_bus()
+			AudioServer.set_bus_name(AudioServer.bus_count - 1, b)
+	music.bus = "Music"
 	add_child(music)
 	for i in 10:
 		var p := AudioStreamPlayer.new()
+		p.bus = "Effects"
 		add_child(p)
 		pool.append(p)
-	set_volume(volume)
+	set_music(music_volume)
+	set_effects(effects_volume)
 
-func set_volume(v: int) -> void:
-	volume = clampi(v, 0, 10)
-	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(volume / 10.0, 0.0001)))
+func set_music(v: int) -> void:
+	music_volume = clampi(v, 0, 10)
+	loud("Music", music_volume)
+
+func set_effects(v: int) -> void:
+	effects_volume = clampi(v, 0, 10)
+	loud("Effects", effects_volume)
+
+func set_volume(v: int) -> void:   # both
+	set_music(v)
+	set_effects(v)
+
+func loud(bus: String, v: int) -> void:
+	AudioServer.set_bus_volume_db(AudioServer.get_bus_index(bus), linear_to_db(maxf(v / 10.0, 0.0001)))
 
 static func has(id: String) -> bool:
 	return ResourceLoader.exists("res://audio/%s.wav" % id)

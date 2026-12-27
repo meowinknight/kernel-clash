@@ -5,12 +5,24 @@ const KEYS := [
 	{"left": KEY_A, "right": KEY_D, "up": KEY_W, "down": KEY_S, "jump": KEY_W, "light": KEY_J, "heavy": KEY_K, "special": KEY_L, "normal": KEY_I, "dash": KEY_SPACE, "block": KEY_SHIFT},
 	{"left": KEY_LEFT, "right": KEY_RIGHT, "up": KEY_UP, "down": KEY_DOWN, "jump": KEY_UP, "light": KEY_KP_1, "heavy": KEY_KP_2, "special": KEY_KP_3, "normal": KEY_KP_5, "dash": KEY_KP_ENTER, "block": KEY_KP_0},
 ]
-const PAD := {"jump": JOY_BUTTON_A, "light": JOY_BUTTON_X, "heavy": JOY_BUTTON_Y, "special": JOY_BUTTON_B, "dash": JOY_BUTTON_LEFT_SHOULDER}
+const TRIGGER := 100   # a trigger is this plus its axis, everything else is a button
+const PAD := {"jump": [JOY_BUTTON_A], "light": [JOY_BUTTON_X], "heavy": [JOY_BUTTON_Y], "special": [JOY_BUTTON_B], "normal": [TRIGGER + JOY_AXIS_TRIGGER_LEFT],
+	"dash": [JOY_BUTTON_LEFT_SHOULDER], "block": [JOY_BUTTON_RIGHT_SHOULDER, TRIGGER + JOY_AXIS_TRIGGER_RIGHT]}
+const ACTIONS := ["left", "right", "up", "down", "jump", "light", "heavy", "special", "normal", "dash", "block"]
+const PRESSED := ["jump", "light", "heavy", "special", "normal", "dash"]   # these count once per press
+const ABOUT := {"left": "Left", "right": "Right", "up": "Up (launcher, aiming)", "down": "Down (sweep, drop)", "jump": "Jump", "light": "Light attack", "heavy": "Heavy attack or skill",
+	"special": "Special / ultimate", "normal": "Special, saving the ultimate", "dash": "Dash / evade", "block": "Block / parry"}
+const KEY_NAMES := {KEY_LEFT: "←", KEY_RIGHT: "→", KEY_UP: "↑", KEY_DOWN: "↓", KEY_KP_ENTER: "Num Enter"}
+const PAD_NAMES := {JOY_BUTTON_A: "A", JOY_BUTTON_B: "B", JOY_BUTTON_X: "X", JOY_BUTTON_Y: "Y", JOY_BUTTON_LEFT_SHOULDER: "LB", JOY_BUTTON_RIGHT_SHOULDER: "RB",
+	JOY_BUTTON_LEFT_STICK: "L3", JOY_BUTTON_RIGHT_STICK: "R3", TRIGGER + JOY_AXIS_TRIGGER_LEFT: "LT", TRIGGER + JOY_AXIS_TRIGGER_RIGHT: "RT"}
 const DPAD := {"left": JOY_BUTTON_DPAD_LEFT, "right": JOY_BUTTON_DPAD_RIGHT, "up": JOY_BUTTON_DPAD_UP, "down": JOY_BUTTON_DPAD_DOWN}
 # per level: [fewest frames between decisions, most, chance to block, chance per frame to close a window, chance that a block can parry]
 const LEVELS := [[22, 45, 0.12, 0.04, 0.05], [11, 24, 0.42, 0.07, 0.15], [5, 13, 0.75, 0.11, 0.3]]
 
 const GLYPH_SEEN := 65   # frames before a character missile arrives in which the CPU starts nothing long
+
+static var keys := KEYS.duplicate(true)   # as chosen in the options
+static var pads := PAD.duplicate(true)    # for every gamepad
 
 var slot := 0
 var held := {}
@@ -25,6 +37,9 @@ var swing := 0         # for a coming character missile: 1 will parry it, 2 only
 var glyph_was := Fighter.NO_GLYPH
 var stay := 0          # while the foe has one coming: 1 keeps away, ready for the return, -1 does not
 var sent_was := Fighter.NO_GLYPH
+var cook := 0          # how long Larry will let this package build
+var fooled := false    # by an edited config, right now
+var fooled_at := 0
 var level := 1
 var forced_pad := -1   # tests only: read this device instead of the real ones
 
@@ -37,7 +52,7 @@ func key(k: Key) -> bool:
 
 # Whatever is down right now does not count as newly pressed.
 func swallow() -> void:
-	for k in PAD.keys() + ["normal"]:
+	for k in PRESSED:
 		held[k] = true
 	for k in DPAD.keys() + ["ok", "back", "start"]:
 		menu_held[k] = true
@@ -52,52 +67,103 @@ func pad() -> int:
 
 # What to call an attack button in on-screen prompts.
 func glyph(action: String) -> String:
-	if pad() >= 0:
-		return {"jump": "A", "light": "X", "heavy": "Y"}[action]
-	return [{"jump": "W", "light": "J", "heavy": "K"}, {"jump": "↑", "light": "1", "heavy": "2"}][slot][action]
+	return named(action).trim_prefix("Num ")
+
+# The same in full: the first gamepad button for it, or the key.
+func named(action: String) -> String:
+	return pad_name(action).get_slice(" / ", 0) if pad() >= 0 else key_name(keys[slot][action])
+
+static func reset() -> void:
+	keys = KEYS.duplicate(true)
+	pads = PAD.duplicate(true)
+
+static func key_name(k: int) -> String:
+	if k == KEY_NONE:
+		return "none"
+	if KEY_NAMES.has(k):
+		return KEY_NAMES[k]
+	var numpad := k >= KEY_KP_MULTIPLY and k <= KEY_KP_9   # would be called End, Page Up and so on
+	if not numpad and DisplayServer.get_name() != "headless":   # what is printed on it, also when the layout is not the American one
+		k = DisplayServer.keyboard_get_keycode_from_physical(k as Key)
+	return OS.get_keycode_string(k as Key).replace("Kp ", "Num ")
+
+static func pad_name(action: String) -> String:
+	return " / ".join(pads[action].map(func(b): return PAD_NAMES.get(b, "Button %d" % b))) if not pads[action].is_empty() else "none"
+
+# Give an action another key. Whatever used that key before gets the old one, for both players:
+# they share a keyboard. Only up and jump of one player may be the same. Returns what to tell the player.
+static func bind_key(who: int, action: String, k: int) -> String:
+	if k == KEY_T or k == KEY_F11:
+		return "T opens the chat online, please pick another key" if k == KEY_T else "F11 is for fullscreen, please pick another key"
+	var old: int = keys[who][action]
+	var twin: String = {"up": "jump", "jump": "up"}.get(action, "")
+	keys[who][action] = k
+	if old == k:
+		return ""
+	if twin != "" and keys[who][twin] == old:   # that one keeps it
+		old = KEY_NONE
+	var moved := []
+	for i in 2:
+		for a in ACTIONS:
+			if keys[i][a] == k and not (i == who and a in [action, twin]):
+				keys[i][a] = old
+				moved.append("%s%s is now %s" % ["Player %d: " % (i + 1) if i != who else "", ABOUT[a], key_name(old)])
+	return ".  ".join(moved)
+
+static func bind_pad(action: String, b: int) -> String:
+	if not PAD_NAMES.has(b):
+		return "This one can't be used, please pick another button"
+	var old: Array = pads[action]
+	if old == [b]:
+		return ""
+	pads[action] = [b]
+	var moved := []
+	for a in pads:
+		if a != action and b in pads[a]:
+			var left: Array = pads[a].filter(func(q): return q != b)
+			pads[a] = left if not left.is_empty() else old.filter(func(q): return q != b).slice(0, 1)
+			moved.append("%s is now %s" % [ABOUT[a], pad_name(a)])
+	return ".  ".join(moved)
+
+func on_pad(p: int, action: String) -> bool:
+	return p >= 0 and pads[action].any(func(b): return Input.get_joy_axis(p, b - TRIGGER) > 0.4 if b >= TRIGGER else Input.is_joy_button_pressed(p, b))
 
 func human() -> Dictionary:
-	var keys: Dictionary = KEYS[slot]
-	var x := float(key(keys.right)) - float(key(keys.left))
-	var block := key(keys.block)
+	var mine: Dictionary = keys[slot]
+	var x := float(key(mine.right)) - float(key(mine.left))
 	var p := pad()
 	if p >= 0:
 		var stick := Input.get_joy_axis(p, JOY_AXIS_LEFT_X)
 		if absf(stick) > 0.25:
 			x = stick
 		x += float(Input.is_joy_button_pressed(p, DPAD.right)) - float(Input.is_joy_button_pressed(p, DPAD.left))
-		block = block or Input.is_joy_button_pressed(p, JOY_BUTTON_RIGHT_SHOULDER) \
-			or Input.get_joy_axis(p, JOY_AXIS_TRIGGER_RIGHT) > 0.4
 	# aim steers Kiki's line: the right stick, or the movement keys.
-	var y := float(key(keys.up)) - float(key(keys.down))
+	var y := float(key(mine.up)) - float(key(mine.down))
 	var aim := Vector2(x, y) if p < 0 else Vector2(Input.get_joy_axis(p, JOY_AXIS_RIGHT_X), -Input.get_joy_axis(p, JOY_AXIS_RIGHT_Y))
 	if p >= 0:
 		y -= Input.get_joy_axis(p, JOY_AXIS_LEFT_Y)
 		y += float(Input.is_joy_button_pressed(p, DPAD.up)) - float(Input.is_joy_button_pressed(p, DPAD.down))
-	var cmd := {"x": clampf(x, -1, 1), "y": clampf(y, -1, 1), "aim": aim, "block": block}
-	for k in PAD:
-		var down := key(keys[k]) or (p >= 0 and Input.is_joy_button_pressed(p, PAD[k]))
+	var cmd := {"x": clampf(x, -1, 1), "y": clampf(y, -1, 1), "aim": aim, "block": key(mine.block) or on_pad(p, "block")}
+	for k in PRESSED:   # "normal" always does the normal special, even when the ultimate is ready
+		var down := key(mine[k]) or on_pad(p, k)
 		cmd[k] = down and not held.get(k, false)
 		held[k] = down
-	# The left trigger always does the normal special, even when the ultimate is ready.
-	var lt := key(keys.normal) or (p >= 0 and Input.get_joy_axis(p, JOY_AXIS_TRIGGER_LEFT) > 0.4)
-	cmd.normal = lt and not held.get("normal", false)
-	held.normal = lt
+	cmd.hold = held.special or held.normal   # Larry compiles as long as it is down
 	return cmd
 
 # Newly pressed menu directions and buttons: left, right, up, down, ok, back, start.
 func menu() -> Dictionary:
-	var keys: Dictionary = KEYS[slot]
+	var mine: Dictionary = keys[slot]
 	var p := pad()
 	var now := {}
 	for d in DPAD:
-		now[d] = key(keys[d]) or (slot == 0 and key(KEYS[1][d]) and Input.get_connected_joypads().is_empty() and not split)
+		now[d] = key(mine[d]) or (slot == 0 and key(KEYS[1][d]) and Input.get_connected_joypads().is_empty() and not split)
 		if p >= 0:
 			var axis := JOY_AXIS_LEFT_X if d in ["left", "right"] else JOY_AXIS_LEFT_Y
 			var push := Input.get_joy_axis(p, axis) * (1.0 if d in ["right", "down"] else -1.0)
 			now[d] = now[d] or push > 0.55 or Input.is_joy_button_pressed(p, DPAD[d])
-	now.ok = key(keys.light) or (slot == 0 and key(KEY_ENTER)) or (p >= 0 and Input.is_joy_button_pressed(p, JOY_BUTTON_A))
-	now.back = key(keys.heavy) or (slot == 0 and key(KEY_BACKSPACE)) or (p >= 0 and Input.is_joy_button_pressed(p, JOY_BUTTON_B))
+	now.ok = key(mine.light) or (slot == 0 and key(KEY_ENTER)) or (p >= 0 and Input.is_joy_button_pressed(p, JOY_BUTTON_A))
+	now.back = key(mine.heavy) or (slot == 0 and key(KEY_BACKSPACE)) or (p >= 0 and Input.is_joy_button_pressed(p, JOY_BUTTON_B))
 	now.start = (slot == 0 and key(KEY_ESCAPE)) or (p >= 0 and Input.is_joy_button_pressed(p, JOY_BUTTON_START))
 	var fresh := {}
 	for k in now:
@@ -113,6 +179,30 @@ func cpu(me: Fighter, foe: Fighter, danger := []) -> Dictionary:
 	if me.pledge > 0 and me.grounded and rng.randf() > [0.2, 0.08, 0.03][level]:   # mostly remembers the pledge
 		for k in ["jump", "heavy", "special", "normal", "dash"]:
 			cmd.erase(k)
+	if foe.pounce > 0 and me.state == "free" and rng.randf() < [0.4, 0.7, 0.95][level]:   # do not provoke Pidgin
+		for k in ["light", "heavy", "special", "normal"]:
+			cmd.erase(k)
+	if not me.removed.is_empty():   # works with what is left
+		for k in ["light", "heavy"]:
+			if k in me.removed and cmd.get(k, false) and me.state != "ult" and me.locks == 0:
+				cmd.erase(k)
+				cmd["heavy" if k == "light" else "light"] = true
+		for k in ["dash", "block"]:
+			if k in me.removed and not me.can_evade():
+				cmd.erase(k)
+	return misled(me, cmd) if me.mangled > 0 else cmd
+
+# With Gnu's config a CPU gets some of its moves wrong, but like anyone it stops before an edge, and in
+# the air it always finds its way back.
+func misled(me: Fighter, cmd: Dictionary) -> Dictionary:
+	if me.mangled % 20 == 0 or me.mangled > fooled_at:
+		fooled = rng.randf() < [0.8, 0.6, 0.45][level]
+	fooled_at = me.mangled
+	if not fooled or not me.grounded:
+		return me.against_config(cmd)
+	var x: float = -cmd.get("x", 0.0)
+	if absf(x) > 0.1 and me.arena.top_at(me.pos.x + signf(x) * 0.7, me.pos.y) == Arena.NONE:
+		cmd.x = 0.0
 	return cmd
 
 # Fit a command to the map: stop at edges, hop gaps and walls, follow the foe up and down.
@@ -177,6 +267,12 @@ func think(me: Fighter, foe: Fighter, danger: Array) -> Dictionary:
 		return {"x": signf(goal.x - me.pos.x), "jump": me.vel.y < -1.0 and me.air_jump}
 	if me.state == "ult":
 		return me.ult.bot(rng, level) if me.ult else {}
+	if me.arena.going >= 0 and rng.randf() < [0.5, 0.8, 1.0][level]:   # out of Wilber's selection
+		var out := me.arena.way_out(me.pos.x)
+		if out != 0.0:
+			return {"x": out}
+	if me.rolled > 0:   # nothing to do but run
+		return {"x": -signf(foe.pos.x - me.pos.x), "jump": rng.randf() < 0.02}
 	# Xue is about to strike: guess right as often as this level blocks.
 	if me.tell != Fighter.NO_TELL:
 		if guess == Fighter.NO_TELL:
@@ -187,6 +283,10 @@ func think(me: Fighter, foe: Fighter, danger: Array) -> Dictionary:
 	var toward := signf(foe.pos.x - me.pos.x)
 	if blind and rng.randf() < 0.4:
 		toward = -toward
+	if me.state == "attack" and me.move.has("compile"):
+		if me.built <= 1:
+			cook = rng.randi_range(0, [50, 90, 130][level])
+		return {"hold": me.built < cook and not (gap < 2.4 and foe.state in ["free", "dash", "attack"] and rng.randf() < [0.02, 0.08, 0.2][level])}
 	# Follow a landed hit with something stronger.
 	if me.state == "attack" and me.connected and me.move.has("jump_cancel") and rng.randf() < 0.08 + level * 0.06:
 		return {"jump": true}
@@ -216,6 +316,8 @@ func think(me: Fighter, foe: Fighter, danger: Array) -> Dictionary:
 			stay = 1 if rng.randf() < rally else -1
 		if stay == 1:
 			return {"x": -toward if gap < 4.0 else 0.0}
+	if me.can_root_ult() and me.state == "free" and (gap > 1.5 or me.id == "gnu") and (gap < 3.2 or me.id != "gnu") and rng.randf() < [0.02, 0.05, 0.1][level]:
+		return {"special": true}
 	if me.orbit > 0 and me.state == "free" and gap > 1.5 and rng.randf() < 0.03 + level * 0.02:
 		return {"special": true}
 	plan_left -= 1
@@ -241,7 +343,7 @@ func think(me: Fighter, foe: Fighter, danger: Array) -> Dictionary:
 		plan = {"block": true}
 	elif foe.pos.y < -0.5 or foe.invuln > 20:
 		plan = {"x": -signf(me.pos.x) * 0.5}
-	elif me.meter >= Fighter.MAX_METER and me.grounded:
+	elif me.meter >= Fighter.MAX_METER and me.grounded and "ultimate" not in me.removed:
 		plan = {"special": true} if (gap > 2.4 or foe.state in ["hit", "dizzy"]) and foe.grounded else {"normal": true} if me.cooldown == 0 and wants_special(me, foe, gap) and r < 0.3 else {"x": -toward if absf(me.pos.x) < 5.0 else toward}
 	elif me.cooldown == 0 and wants_special(me, foe, gap) and r < 0.3 + level * 0.15:
 		plan = {"special": true}
@@ -258,6 +360,8 @@ func think(me: Fighter, foe: Fighter, danger: Array) -> Dictionary:
 	return plan
 
 func wants_special(me: Fighter, foe: Fighter, gap: float) -> bool:
+	if "special" in me.removed:
+		return false
 	match me.id:
 		"gnu": return gap > 1.8
 		"konqi": return gap < 2.8 and foe.pos.y < 1.0
@@ -265,6 +369,7 @@ func wants_special(me: Fighter, foe: Fighter, gap: float) -> bool:
 		"wilber": return me.past.size() > 100 and me.past[0][1] - me.hp >= 15
 		"suzanne": return foe.grounded
 		"xue": return gap > 1.8
+		"larry": return gap > 2.6
 		"puffy", "emule": return gap < 1.7
 		"pidgin": return gap > 1.5
 	return gap > 1.5 and gap < 6.0

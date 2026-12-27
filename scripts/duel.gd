@@ -4,6 +4,7 @@ extends Node3D
 # does not read input devices, so tests can drive it directly.
 
 signal sound(id)
+signal map_changed(map)   # "": back to the first one
 
 const FALL_DAMAGE := 20
 const COMBO_GAP := 45        # training: a hit later than this starts a new combo
@@ -13,10 +14,15 @@ const ROUND_FRAMES := 99 * 60
 const LOGO_DELAY := 50       # frames the falling GPL logo follows its target
 const LOGO_FALL := 16
 const VOLLEY := 8
+const KO_PUSH := Vector2(15, 9)       # the last hit of a round
+const FINAL_PUSH := Vector2(20, 13)   # and of the match
+const DUMP_WAIT := 14                 # frames of nothing between the fall and the core dump
 const PROGRAMS := ["gcc", "bash", "sed", "grep", "awk", "tar", "make", "emacs", "ls", "cat", "nano", "wget", "gdb", "diff"]
 const GPL := {"damage": 30, "stun": 45, "push": Vector2(5, 9), "no_meter": true}
 const HIT_GLOW := Color(1, 0.4, 0.25)   # not white: Kiki already is
-const BUTTON_COLORS := {"light": Color(0.35, 0.6, 1), "heavy": Color(1, 0.85, 0.2), "jump": Color(0.4, 0.9, 0.4)}
+const WORLD_TIME := 90
+const PAPER_DUMP := 100              # after the ending of the last round
+const BUTTON_COLORS := {"light": Color(0.35, 0.6, 1), "heavy": Color(1, 0.85, 0.2), "jump": Color(0.4, 0.9, 0.4), "special": Color(1, 0.4, 0.35), "dash": Color(0.8, 0.6, 1), "normal": Color(1, 0.6, 0.35)}
 
 var fighters := []
 var things := []     # projectiles, puddles, cubes, logos, visual flames
@@ -40,10 +46,16 @@ var pickups := false    # drop a sudo box now and then
 var sudo: Node3D
 var sudo_wait := 0
 var map_turn := false   # the map is dealing damage, not a fighter
+var wall := {}          # Puffy's firewall: owner, x, side (where the foe is), left, node
 var bars := []          # under each fighter: [back, fill] of the evade bar
 var notes := []         # a line of text over each fighter
+var home: Arena         # the map of the match, while Larry's paper world is there instead
+var recompile := 0      # frames until that is ready
+var next_map := ""
+var endings := []       # of the paper world, those not seen yet
 var arena: Arena        # the map; set before setup(), otherwise the plain one
 var cmds := [{}, {}]
+var dump := -1          # frames since the loser of the match fell off, or -1
 var boot := -1.0       # how far Xue's TTY3 has started, or -1
 var rng := RandomNumberGenerator.new()
 var match_seed := 0     # online: both sides use the same one. 0: random
@@ -92,11 +104,11 @@ func setup(ids: Array, picks := [0, 0]) -> void:
 
 # A number that is different as soon as anything that matters is. Compared between two computers.
 func checksum() -> int:
-	var all := [phase, phase_frame, time_left, freeze, wins, rng.state, arena.rng.state]
+	var all := [phase, phase_frame, time_left, freeze, wins, rng.state, arena.rng.state, arena.gone, arena.going, arena.crop_in, wall.get("left", 0), wall.get("x", 0.0), recompile, next_map]
 	for f in fighters:
-		all.append([f.pos, f.vel, f.hp, f.guard, f.meter, f.state, f.frame, f.stun, f.facing, f.cooldown, f.evade, f.charges, f.locks, f.pledge, f.root, f.rng.state])
+		all.append([f.pos, f.vel, f.hp, f.guard, f.meter, f.state, f.frame, f.stun, f.facing, f.cooldown, f.evade, f.charges, f.locks, f.pledge, f.mangled, f.root, f.root_ready, f.armed, f.removed, f.rolled, f.pounce, f.crashed, f.multi, f.held, f.use, f.use_on, f.use_left, f.built, f.ending, f.queued, f.queue, f.rng.state])
 	for t in things:
-		all.append([t.kind, t.pos, t.life])
+		all.append([t.kind, t.pos, t.life, t.get("returns", 0), fighters.find(t.owner)])
 	for s in arena.floors:
 		all.append([s.on, s.x0, s.top])
 	return hash(all) & 0xFFFFFFFF
@@ -107,13 +119,18 @@ func foe_of(f: Fighter) -> Fighter:
 func start_round() -> void:
 	for f in fighters:
 		end_ult(f)
+	leave_world()
+	arena.uncrop()
 	arena.reset()
+	arena.uncrop()   # GRUB has other floors now
 	fighters[0].reset(arena.starts[0], 1)
 	fighters[1].reset(arena.starts[1], -1)
 	for t in things:
 		t.node.queue_free()
 	things.clear()
 	drop_sudo_box()
+	drop_wall()
+	dump = -1
 	loose = COMBO_GAP + 1
 	fighters[1].tint.a = 0.0
 	time_left = ROUND_FRAMES
@@ -131,6 +148,11 @@ func set_phase(p: String) -> void:
 	phase_frame = 0
 
 func tick(a: Dictionary, b: Dictionary) -> void:
+	a = fighters[0].through_config(a)
+	b = fighters[1].through_config(b)
+	if phase == "fight":
+		a = fighters[0].through_queue(a)
+		b = fighters[1].through_queue(b)
 	if freeze > 0:
 		freeze -= 1
 		if phase == "fight":   # keep presses made during hit-stop
@@ -154,12 +176,20 @@ func tick(a: Dictionary, b: Dictionary) -> void:
 	for f in fighters:
 		if f.state != "ult":
 			end_ult(f)
+	if phase == "fight":
+		for f in fighters:
+			Ultimates.step_pounce(self, f)
+	step_wall()
 	push_apart()
 	step_things()
 	if phase == "fight":
 		map_turn = true
 		arena.tick(self)
 		map_turn = false
+		if arena.step_crop():
+			shake = maxf(shake, 0.35)
+			sound.emit("break")
+		step_world()
 		if pickups:
 			step_sudo()
 		resolve_hits()
@@ -168,12 +198,21 @@ func tick(a: Dictionary, b: Dictionary) -> void:
 		combo_age[i] += 1
 		if f.pos.y < -7.5:
 			if phase == "fight":
+				var x := f.pos.x
 				f.respawn(FALL_DAMAGE)
+				if f.hp == 0 and home:
+					f.pos = arena.drop_spot(clampf(x, -5.0, 5.0))
+					end_on_paper(f, 1 if x < 0.0 else -1)
+				elif f.hp == 0 and last_round(f):   # stays down there
+					f.flung = true
+					f.pos = Vector2(x, -7.6)
 				shake = 0.3
 				sound.emit("fall")
 			else:
 				f.pos.y = -7.5
 				f.vel = Vector2.ZERO
+				if f.flung and dump < 0 and wins[1 - i] >= 2:
+					dump = 0
 	match phase:
 		"intro":
 			if phase_frame >= 90:
@@ -194,7 +233,18 @@ func tick(a: Dictionary, b: Dictionary) -> void:
 			if fighters[0].hp == 0 or fighters[1].hp == 0 or time_left <= 0:
 				end_round()
 		"over":
-			if phase_frame >= 170:
+			if dump < 0 and phase_frame == PAPER_DUMP and maxi(wins[0], wins[1]) >= 2 and fighters[0 if wins[1] >= 2 else 1].ending != "":
+				dump = 0
+			if dump >= 0:
+				dump += 1
+				if dump == DUMP_WAIT:
+					var i := 0 if wins[1] >= 2 else 1
+					last_result = "CORE DUMPED"
+					arena.line.emit("Segmentation fault (core dumped)", Arena.RED)
+					CoreDump.make(self, fighters[i].pos.x, fighters[i].info.color)
+					shake = 0.5
+					sound.emit("explosion")
+			if phase_frame >= (225 if maxi(wins[0], wins[1]) >= 2 and fighters.any(func(f): return f.flung or f.ending != "") else 170):
 				if wins[0] >= 2 or wins[1] >= 2:
 					set_phase("match")
 				else:
@@ -204,20 +254,47 @@ func end_round() -> void:
 	var d: int = fighters[0].hp - fighters[1].hp
 	var knocked := mini(fighters[0].hp, fighters[1].hp) == 0
 	last_result = "K.O.!" if knocked else "TIME UP"
+	for f in fighters:
+		if f.ending != "":
+			last_result = PaperEnd.SAID[f.ending]
 	if d == 0:
 		last_result = "DRAW"
 	else:
 		var w := 0 if d > 0 else 1
 		wins[w] += 1
-		if fighters[w].hp == Fighter.MAX_HP:
+		if fighters[w].hp == Fighter.MAX_HP and fighters[1 - w].ending == "":
 			last_result = "PERFECT!"
 		if fighters[w].grounded:
 			fighters[w].enter("win")
 	if knocked:
-		slow = 70
+		slow = 100 if fighters.any(func(f): return f.flung) else 70
 		shake = 0.35
 		sound.emit("ko")
 	set_phase("over")
+
+func last_round(f: Fighter) -> bool:
+	return wins[1 - fighters.find(f)] >= 1
+
+# The hit that ends the round sends them flying, the one that ends the match off the map.
+func blast(f: Fighter, dir: int) -> void:
+	if home:
+		end_on_paper(f, dir)
+		return
+	f.flung = last_round(f)
+	var push := FINAL_PUSH if f.flung else KO_PUSH
+	f.vel = Vector2(dir * push.x, push.y)
+	f.grounded = false
+	burst(Vector3(f.pos.x, f.pos.y + 0.9, 0.5), Color.WHITE, 26, 2.2)
+
+# In the paper world every knock-out ends differently: nothing comes twice before everything was there.
+func end_on_paper(f: Fighter, dir: int) -> void:
+	if endings.is_empty():
+		endings = PaperEnd.KINDS.duplicate()
+	f.ending = endings.pop_at(rng.randi() % endings.size())
+	f.vel = Vector2.ZERO
+	f.visible = false   # at once: nothing is drawn anew while the game is frozen
+	sound.emit("break")
+	PaperEnd.make(self, f, f.ending, dir)
 
 func end_ult(f: Fighter) -> void:
 	if f.ult:
@@ -263,6 +340,8 @@ func resolve_hits() -> void:
 # Apply a hit with all its feedback.
 # direct = the attacker's own body hit, so a parry reaches them. Parried projectiles just vanish.
 func strike(victim: Fighter, m: Dictionary, dir: int, unblockable := false, direct := false) -> String:
+	if not wall.is_empty() and victim == wall.owner and not map_turn and behind_wall(victim):
+		return "miss"
 	if victim.can_parry():
 		return parry(victim, dir, direct)
 	if unblockable:
@@ -270,6 +349,10 @@ func strike(victim: Fighter, m: Dictionary, dir: int, unblockable := false, dire
 	if foe_of(victim).root > 0 and not map_turn:
 		m = m.duplicate()
 		m.damage *= 2
+	var boost := foe_of(victim).flag("avx2", 1.6, 0.6)
+	if boost != 1.0 and not map_turn:
+		m = m.duplicate()
+		m.damage = maxi(1, roundi(m.damage * boost))
 	if direct and foe_of(victim).info.has("backstab") and victim.facing == dir and victim.invuln == 0:
 		m = m.duplicate()
 		m.damage = ceili(m.damage * foe_of(victim).info.backstab)
@@ -284,6 +367,14 @@ func strike(victim: Fighter, m: Dictionary, dir: int, unblockable := false, dire
 	if result == "miss":
 		return result
 	arena.struck(victim, m.damage)
+	if result in ["hit", "break"]:
+		if victim.id == "tux":
+			victim.armed = 0
+		if foe_of(victim).armed > 0 and not map_turn and victim.hp > 0:
+			if foe_of(victim).id == "tux":
+				Ultimates.remove_moves(self, foe_of(victim), victim)
+			else:
+				Ultimates.crash(self, foe_of(victim), victim)
 	if training and victim == fighters[1] and result in ["hit", "break"]:
 		judge_combo(victim)
 	var at := Vector3(victim.pos.x - dir * 0.2, victim.pos.y + 0.95, 0.5)
@@ -293,6 +384,9 @@ func strike(victim: Fighter, m: Dictionary, dir: int, unblockable := false, dire
 		sound.emit("heavy" if m.damage >= 9 else "hit")
 		victim.glow(HIT_GLOW)
 		burst(at, Color(1, 0.85, 0.3), 8 + m.damage / 2, 1.0 + m.damage * 0.04)
+		if victim.hp == 0:
+			freeze = 18
+			blast(victim, dir)
 		var who := 1 - fighters.find(victim)
 		if victim.combo > 1:
 			combo_text[who] = "%d HITS" % victim.combo
@@ -320,6 +414,107 @@ func judge_combo(dummy: Fighter) -> void:
 	elif loose > 0:
 		dummy.tint = ESCAPABLE
 	loose = 0
+
+# ---- Larry's paper world ----
+
+# A random other map, made of paper. It is there until the round ends.
+func compile_world() -> void:
+	var here := Maps.name_of(arena)
+	var all := Maps.NAMES.filter(func(m): return m != "GRUB" and m != here)
+	next_map = all[rng.randi() % all.size()]
+	recompile = WORLD_TIME
+	arena.line.emit(">>> Emerging (1 of 1) sys-maps/%s USE=\"paper\"" % next_map.to_lower().replace(" ", "-"), Arena.GREEN)
+
+func step_world() -> void:
+	if recompile == 0:
+		return
+	recompile = maxi(recompile - 1, 1)
+	# Not while an ultimate remembers places.
+	if recompile > 1 or not fighters.all(func(f): return f.state != "ult" and f.depth == 0.0):
+		return
+	recompile = 0
+	drop_wall()
+	if home:
+		arena.queue_free()
+	else:
+		home = arena
+		home.visible = false
+	arena = Maps.make(next_map)
+	arena.rng.seed = rng.randi()
+	add_child(arena)
+	arena.prepare()
+	arena.to_paper()
+	enter_map(next_map)
+	arena.move_in(self)
+	for f in fighters:
+		burst(Vector3(f.pos.x, f.pos.y + 0.8, 0.4), Color(0.95, 0.95, 0.95), 24, 1.8)
+
+func leave_world() -> void:
+	recompile = 0
+	if home == null:
+		return
+	arena.queue_free()
+	arena = home
+	home = null
+	arena.visible = true
+	enter_map("")
+
+# Training: the old map again, in the middle of a round.
+func back_home() -> void:
+	if home:
+		leave_world()
+		arena.move_in(self)
+
+func enter_map(map: String) -> void:
+	for f in fighters:
+		f.arena = arena
+		f.flat = home != null and f.rig.paper == null
+		if not f.flat:
+			f.scale.z = 1.0
+	map_changed.emit(map)
+
+# ---- Puffy's firewall ----
+
+func build_wall(f: Fighter) -> void:
+	drop_wall()
+	var foe := foe_of(f)
+	var side := 1 if foe.pos.x >= f.pos.x else -1
+	var node := Fx.firewall()
+	add_child(node)
+	wall = {"owner": f, "x": (f.pos.x + foe.pos.x) / 2, "side": side, "left": Ultimates.WALL_TIME, "node": node}
+	node.position = Vector3(wall.x, 0, 0)
+	arena.line.emit("block all", Color(1, 0.6, 0.2))
+	shake = maxf(shake, 0.2)
+	sound.emit("cube")
+
+func drop_wall() -> void:
+	if not wall.is_empty():
+		wall.node.queue_free()
+		wall = {}
+
+# Is Puffy on the side the foe cannot reach?
+func behind_wall(f: Fighter) -> bool:
+	return (f.pos.x - wall.x) * wall.side < 0
+
+func step_wall() -> void:
+	if wall.is_empty():
+		return
+	wall.left -= 1
+	if wall.left <= 0:
+		drop_wall()
+		return
+	wall.node.visible = wall.left > 60 or (wall.left / 5) % 2 == 0
+	var foe := foe_of(wall.owner)
+	if foe.invuln >= 88:   # just came back from a fall, on whichever side that is
+		wall.side = 1 if foe.pos.x >= wall.x else -1
+	var edge: float = wall.x + wall.side * (Fighter.HALF_WIDTH + 0.25)
+	if foe.depth == 0.0 and foe.state != "ko" and (foe.pos.x - edge) * wall.side < 0:
+		foe.pos.x = edge
+		foe.vel.x = 0.0
+	for t in things:
+		if t.owner == foe and t.kind in ["lob", "program", "runner", "message", "ping", "homing", "glyph", "prim", "shape", "package"] and not t.get("held", false) and t.get("delay", 0) <= 0 and (t.pos.x - wall.x) * wall.side < 0:
+			t.life = 0
+			burst(Vector3(wall.x, t.pos.y, 0.3), Color(1, 0.6, 0.2), 8, 0.8)
 
 # ---- the sudo box ----
 
@@ -350,6 +545,7 @@ func step_sudo() -> void:
 	for f in fighters:
 		if f.depth == 0.0 and not f.hidden and Rect2(at - Vector2(0.4, 0.25), Vector2(0.8, 0.5)).intersects(f.hurtbox()):
 			f.root = SUDO_TIME
+			f.root_ready = true
 			say(f, "ROOT")
 			sound.emit("bell")
 			drop_sudo_box()
@@ -357,7 +553,10 @@ func step_sudo() -> void:
 
 func parry(f: Fighter, dir: int, direct: bool) -> String:
 	if direct:
+		foe_of(f).armed = 0
 		foe_of(f).parried(-dir)
+		if foe_of(f).state == "ko":
+			blast(foe_of(f), -dir)
 	f.parry(direct)
 	freeze = 12 if direct else 4
 	shake = maxf(shake, 0.15 if direct else 0.0)
@@ -375,7 +574,7 @@ func perform(f: Fighter, m: Dictionary) -> void:
 		return
 	match m.act:
 		"ult":
-			f.ult = Ultimates.make(f.id, f.ult_pick)
+			f.ult = Ultimates.make_root(f.id) if m.has("root") else Ultimates.make(f.id, f.ult_pick)
 			f.ult.begin(self, f)
 		"programs":
 			var names := PROGRAMS.duplicate()
@@ -390,9 +589,10 @@ func perform(f: Fighter, m: Dictionary) -> void:
 			var color: Color = Color.from_hsv(rng.randf(), 0.75, 1.0)
 			# Aim the arc so it lands near the foe, within throwing range.
 			var reach := clampf(absf(foe.pos.x - f.pos.x), 2.0, 6.0)
-			var node := Fx.ball(0.24, color)
-			add_thing("lob", node, {"owner": f, "move": m, "color": color, "pos": f.pos + Vector2(f.facing * 0.6, 1.4),
-				"vel": Vector2(f.facing * reach / 0.62, 6.0), "life": 180})
+			for i in Ultimates.MULTI if f.multi > 0 else 1:
+				var out := Exact.turned(Vector2(f.facing * reach / 0.62, 6.0), TAU * i / Ultimates.MULTI)
+				add_thing("lob", Fx.ball(0.24, color), {"owner": f, "move": m, "color": color, "pos": f.pos + (Vector2(f.facing * 0.6, 1.4) if i == 0 else Vector2(0, 1.0) + out.normalized() * 0.7),
+					"vel": out, "life": 180})
 			sound.emit("throw")
 		"cube":
 			add_thing("cube", Fx.cube(), {"owner": f, "move": m, "pos": arena.nearest(foe.pos, 0.6), "life": 75, "age": 0, "done": false})
@@ -402,7 +602,7 @@ func perform(f: Fighter, m: Dictionary) -> void:
 			var ground := arena.floor_under(foe.pos.x, foe.pos.y)
 			if ground and absf(foe.pos.x - f.pos.x) < 8.0:
 				var side := signf(foe.pos.x - f.pos.x) if absf(foe.pos.x - f.pos.x) > 0.05 else float(f.facing)
-				f.pos = Vector2(clampf(foe.pos.x + side * 0.95, ground.x0, ground.x1), maxf(foe.pos.y, ground.top))
+				f.pos = Vector2(clampf(foe.pos.x + side * 0.95, ground.left(), ground.right()), maxf(foe.pos.y, ground.top))
 				if (f.pos.x - foe.pos.x) * side < 0.3:   # no room behind: stay in front
 					f.pos.x = foe.pos.x - side * 0.95
 			else:
@@ -412,10 +612,13 @@ func perform(f: Fighter, m: Dictionary) -> void:
 			f.face(foe)
 			Fx.smoke(self, Vector3(f.pos.x, f.pos.y + 0.8, 0.5))
 			sound.emit("blink")
-		"ping", "homing", "stroke", "ball", "clone":
+		"ping", "homing", "stroke", "ball", "clone", "compile":
 			Skills.begin(self, f, m)
 		"glyph":
 			Ultimates.shoot_glyph(self, f)
+		"gone":
+			say(f, "No such file")
+			sound.emit("error")
 		"evade":
 			say(f, "EVADE")
 			sound.emit("whoosh")
@@ -522,23 +725,25 @@ func step_things() -> void:
 					var under := arena.floor_under(t.pos.x, ground)
 					if under:   # small enough not to hang over an edge
 						var wide := minf(4.6, minf(under.wide(), under.deep) * 0.95)
-						var x: float = clampf(t.pos.x, under.x0 + wide / 2, under.x1 - wide / 2)
+						var x: float = clampf(t.pos.x, under.left() + wide / 2, under.right() - wide / 2)
 						add_thing("crack", Fx.decal("crack", wide, Color.WHITE), {"owner": t.owner, "pos": Vector2(x, under.top + 0.015), "life": 300, "on": under})
 			"crack":
 				t.node.material_override.albedo_color.a = clampf(t.life / 60.0, 0, 1)
-			"ping", "homing", "stroke", "prim", "clone":
+			"ping", "homing", "stroke", "prim", "clone", "package":
 				Skills.step(self, t, foe)
 			_:
 				Ultimates.step_thing(self, t, foe)
 	# Fire is drawn from the attack itself.
 	for f in fighters:
 		f.marker = Skills.marker(self, f)
-		f.incoming = things.any(func(q): return q.owner != f and q.kind in ["runner", "program", "message", "ping", "homing", "prim"] and q.get("vel", Vector2.ONE) != Vector2.ZERO and absf(q.pos.x - f.pos.x) < 2.6)
+		f.incoming = things.any(func(q): return q.owner != f and q.kind in ["runner", "program", "message", "ping", "homing", "prim", "package"] and q.get("vel", Vector2.ONE) != Vector2.ZERO and absf(q.pos.x - f.pos.x) < 2.6)
 		f.orbit = things.filter(func(q): return q.kind == "glyph" and q.owner == f and q.held and q.life > 0).size()
 		f.glyph_in = Fighter.NO_GLYPH
 		for q in things:
-			if q.kind == "glyph" and q.owner != f and q.life > 0 and (f.pos.x - q.pos.x) * q.vel.x > 0.0:
-				f.glyph_in = mini(f.glyph_in, int(maxf(absf(q.pos.x - f.pos.x) - Fighter.HALF_WIDTH - 0.25, 0.0) / maxf(absf(q.vel.x), 1.0) * 60.0))
+			if q.kind == "glyph" and q.owner != f and q.life > 0 and not q.held:
+				f.glyph_in = mini(f.glyph_in, Ultimates.glyph_time(q, f))
+			elif q.kind == "package" and q.owner != f and q.life > 0 and not q.held:
+				f.glyph_in = mini(f.glyph_in, Skills.package_time(q, f))
 		if f.is_active() and f.move.has("fire") and f.frame % 2 == 0:
 			var from := Vector3(f.pos.x + f.facing * 0.5, f.pos.y + 1.25, 0.1)
 			Fx.flame(self, from, from + Vector3(f.facing * rng.randf_range(2.2, 2.9), rng.randf_range(-0.6, 0.35), rng.randf_range(-0.3, 0.3)))
@@ -556,10 +761,10 @@ func splash(t: Dictionary, foe: Fighter) -> void:
 	var under := arena.floor_under(t.pos.x, t.pos.y + 0.5)
 	if under and t.pos.y - under.top < 2.2:
 		for old in things:
-			if old.kind == "puddle" and old.owner == t.owner:
+			if old.kind == "puddle" and old.owner == t.owner and t.owner.multi == 0:
 				old.life = mini(old.life, 20)
 		var edge := minf(1.1, under.wide() / 2)
-		add_thing("puddle", Fx.puddle(t.color), {"owner": t.owner, "pos": Vector2(clampf(t.pos.x, under.x0 + edge, under.x1 - edge), under.top + 0.02), "life": 300, "sting": 0, "on": under})
+		add_thing("puddle", Fx.puddle(t.color), {"owner": t.owner, "pos": Vector2(clampf(t.pos.x, under.left() + edge, under.right() - edge), under.top + 0.02), "life": 300, "sting": 0, "on": under})
 
 # Places the CPU should avoid, as [x, how far to stay away].
 func danger_for(f: Fighter) -> Array:
@@ -577,6 +782,10 @@ func burst(at: Vector3, color: Color, count: int, size: float) -> void:
 
 func present() -> void:
 	arena.draw()
+	if home:
+		for t in things:
+			if t.has("on"):   # what lies on a sheet of paper is no wider than that
+				t.node.scale.z = Arena.FLAT
 	for i in 2:
 		var f: Fighter = fighters[i]
 		if freeze == 0:
@@ -590,16 +799,47 @@ func present() -> void:
 		bars[i][1].position.x -= (1.0 - full) / 2
 		var glow := full >= 1.0 and (not f.can_evade() or int(clock * 12) % 2 == 0)   # blinks when it would help now
 		bars[i][1].material_override.albedo_color = Color(0.3, 1, 0.5) if glow else (Color.WHITE if full >= 1.0 else Color(0.6, 0.6, 0.6))
-		notes[i].visible = f.pledge > 0 or f.root > 0
+		notes[i].visible = f.pledge > 0 or f.root > 0 or f.mangled > 0 or f.armed > 0 or f.rolled > 0 or f.pounce > 0 or f.queued > 0 or f.multi > 0 or f.held > 0 or f.use_left > 0 or (recompile > 0 and f.id == "larry")
+		if f.mangled > 0:
+			notes[i].text = "config edited  %d" % ceili(f.mangled / 60.0)
+			notes[i].modulate = foe_of(f).info.color
+			notes[i].position = Vector3(f.pos.x, f.pos.y + 2.15, 0.3)
 		if f.root > 0:
 			notes[i].text = "root #  %d" % ceili(f.root / 60.0)
+			if f.has_root_ult():
+				notes[i].text = "%s: %s\n" % [glyphs[i].call("special"), f.info.root[0]] + notes[i].text
 			notes[i].modulate = Color(1, 0.35, 0.3)
 			notes[i].position = Vector3(f.pos.x, f.pos.y + 2.15, 0.3)
+		for q in [[f.pounce, "pounce: when they attack  %d", f], [f.rolled, "rolled up  %d", foe_of(f)], [f.multi, "Multibrush x6  %d", f]]:
+			if q[0] > 0:
+				notes[i].text = q[1] % ceili(q[0] / 60.0)
+				notes[i].modulate = q[2].info.color
+				notes[i].position = Vector3(f.pos.x, f.pos.y + (1.3 if f.rolled > 0 else 2.15), 0.3)
+		if f.queued > 0:
+			notes[i].text = "Waiting (QR: %d)" % int(f.queued * 4.94)
+			notes[i].modulate = foe_of(f).info.color
+			notes[i].position = Vector3(f.pos.x, f.pos.y + 2.15, 0.3)
+		if f.armed > 0:
+			notes[i].text = "# %s  %d" % [f.info.root[0], ceili(f.armed / 60.0)]
+			notes[i].modulate = Color(1, 0.15, 0.1) if f.id == "tux" else f.info.color
+			notes[i].position = Vector3(f.pos.x, f.pos.y + 2.15, 0.3)
+		if recompile > 0 and f.id == "larry":
+			notes[i].text = "[%3d%%] emerge %s" % [mini(100 - recompile * 100 / WORLD_TIME, 99), next_map]
+			notes[i].modulate = Color(0.5, 1, 0.5)
+			notes[i].position = Vector3(f.pos.x, f.pos.y + 2.15, 0.3)
+		elif f.use_left > 0:
+			notes[i].text = "USE=\"%s%s\"  %d" % ["+" if f.use_on else "-", f.use, ceili(f.use_left / 60.0)]
+			notes[i].modulate = Color(0.5, 1, 0.5) if f.use_on else Color(1, 0.35, 0.3)
+			notes[i].position = Vector3(f.pos.x, f.pos.y + 2.15, 0.3)
+		if f.held > 0:
+			notes[i].text = "D: %.2f m, %.2f m" % [f.pos.x, f.pos.y]
+			notes[i].modulate = Color(1, 0.6, 0.2)
+			notes[i].position = Vector3(f.pos.x, f.pos.y + 1.7, 0.3)
 		if f.pledge > 0:
 			notes[i].text = "pledge(\"stdio\")  %d" % ceili(f.pledge / 60.0)
 			notes[i].modulate = Color(1, 0.9, 0.2) if f.pledge_rest == 0 else Color(1, 0.3, 0.25)
 			notes[i].position = Vector3(f.pos.x, f.pos.y + 2.15, 0.3)
-		var keys: Array = f.ult.prompt() if f.ult else []
+		var keys: Array = f.ult.prompt() if f.ult else f.queue.slice(0, 3).map(func(e): return [e[1], false])   # or what waits in the queue
 		var next := keys.find_custom(func(k): return not k[1])
 		for n in 3:
 			var l: Label3D = prompts[i][n]
@@ -608,6 +848,6 @@ func present() -> void:
 				var done: bool = keys[n][1]
 				l.text = "✓" if done else glyphs[i].call(keys[n][0])
 				l.modulate = Color(1, 1, 1, 0.6) if done else BUTTON_COLORS[keys[n][0]]
-				l.scale = Vector3.ONE * (1.35 if n == next else 0.9)
-				l.position = Vector3(f.pos.x + (n - 1) * 0.62, f.pos.y + 2.55, 0.3)
+				l.scale = Vector3.ONE * (1.35 if n == next else 0.9) * minf(1.0, 2.0 / l.text.length())   # long names of keys
+				l.position = Vector3(f.pos.x + (n - (keys.size() - 1) / 2.0) * 0.62, f.pos.y + 2.55, 0.3)
 	shake = move_toward(shake, 0, 0.012)

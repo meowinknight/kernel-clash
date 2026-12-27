@@ -13,14 +13,14 @@ const WORDS := ["alloc", "buffer", "cache", "core", "debug", "event", "file", "g
 var arena: Arena
 var lines := []              # [text, colour]; lines[0] is the top row
 var scroll := 0.0
-var font := SystemFont.new()
+var mono := SystemFont.new()
 var rng := RandomNumberGenerator.new()
 var flash := 0.0
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	font.font_names = PackedStringArray(["monospace"])
+	mono.font_names = PackedStringArray(["monospace"])
 	rng.randomize()
 
 static func word(rng: RandomNumberGenerator) -> String:
@@ -64,6 +64,10 @@ func advance(dt: float) -> void:
 	queue_redraw()
 
 func _draw() -> void:
+	var font: Font = Fx.comic_font if arena and arena.paper else mono
+	texture_filter = TEXTURE_FILTER_PARENT_NODE
+	if arena and arena.paint(self):
+		return
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0.05, 0.05, 0.05).lerp(Color(0.5, 0.04, 0.03), flash))
 	if arena and not arena.screen.is_empty():   # starts below the health bars
 		for i in arena.screen.size():

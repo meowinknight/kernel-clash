@@ -1,6 +1,10 @@
 class_name Fx
 # Small visual building blocks, all made in code.
 
+static var is_cartoon := false
+static var usual_font: Font
+static var usual_theme_font: Font
+static var comic_font: FontFile
 static var enabled := true   # tests turn particles off
 static var ball_mesh: SphereMesh
 static var glow_cache := {}
@@ -17,6 +21,25 @@ static func glow(color: Color, energy := 1.6) -> StandardMaterial3D:
 			glow_cache.clear()
 		glow_cache[key] = m
 	return glow_cache[key]
+
+# Everything written in Larry's paper world is in a comic font, and the usual one comes back afterwards.
+static func cartoon(on: bool, root: Node) -> void:
+	if on == is_cartoon:
+		return
+	is_cartoon = on
+	var theme := ThemeDB.get_default_theme()
+	if usual_font == null:
+		usual_font = ThemeDB.fallback_font
+		usual_theme_font = theme.default_font
+		comic_font = load("res://art/comic_neue.ttf")
+		comic_font.fallbacks = [usual_font]   # for signs it does not have
+	theme.default_font = comic_font if on else usual_theme_font
+	ThemeDB.fallback_font = comic_font if on else usual_font
+	root.propagate_notification(Control.NOTIFICATION_THEME_CHANGED)
+	for l in root.find_children("*", "Label3D", true, false):   # these do not notice by themselves
+		var text: String = l.text
+		l.text = text + " "
+		l.text = text
 
 static func flat(color: Color, rough := 0.9) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -70,8 +93,8 @@ static func burst(parent: Node, at: Vector3, color: Color, count: int, size: flo
 	c.add_point(Vector2(0, 1))
 	c.add_point(Vector2(1, 0))
 	p.scale_amount_curve = c
+	p.position = at   # before it is added: it starts at once, wherever it is then
 	parent.add_child(p)
-	p.position = at
 	p.emitting = true
 	p.finished.connect(p.queue_free)
 
@@ -312,6 +335,72 @@ static func program(text: String, color: Color) -> Node3D:
 	root.add_child(l)
 	return root
 
+# Gnu's laptop, with the screen towards him: +Z is away from him.
+static func laptop(color: Color) -> Node3D:
+	var root := Node3D.new()
+	var gray := flat(Color(0.62, 0.62, 0.65))
+	var dark := flat(Color(0.09, 0.09, 0.11))
+	root.add_child(part(box(Vector3(0.86, 0.06, 0.56)), gray))
+	for row in 4:
+		for n in 9:
+			root.add_child(part(box(Vector3(0.07, 0.03, 0.07)), dark, Vector3(-0.34 + n * 0.085, 0.04, 0.2 - row * 0.09)))
+	var lid := Node3D.new()
+	lid.position = Vector3(0, 0.03, 0.28)
+	lid.rotation.x = 0.35
+	root.add_child(lid)
+	lid.add_child(part(box(Vector3(0.86, 0.58, 0.04)), gray, Vector3(0, 0.29, 0)))
+	var lit := flat(color)
+	lit.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	lid.add_child(part(box(Vector3(0.78, 0.5, 0.01)), dark, Vector3(0, 0.29, -0.022)))
+	for n in 5:   # lines of Lisp
+		var wide: float = [0.5, 0.36, 0.58, 0.28, 0.44][n]
+		lid.add_child(part(box(Vector3(wide, 0.03, 0.01)), lit, Vector3(0.34 - wide / 2 - (n % 3) * 0.04, 0.46 - n * 0.08, -0.028)))
+	var l := Label3D.new()   # the sticker on the back
+	l.text = "GNU\nEmacs"
+	l.font_size = 56
+	l.pixel_size = 0.003
+	l.outline_size = 0
+	l.modulate = Color(0.12, 0.12, 0.14)
+	l.position = Vector3(0, 0.29, 0.023)
+	lid.add_child(l)
+	return root
+
+# Puffy's firewall: see-through bricks across the whole map.
+static func firewall() -> Node3D:
+	var root := Node3D.new()
+	for row in 16:
+		for n in 5:
+			var c := Color(1.0, 0.5, 0.12, 0.6) if (row + n) % 2 == 0 else Color(0.95, 0.38, 0.1, 0.6)
+			var mat := flat(c)
+			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			root.add_child(part(box(Vector3(0.44, 0.44, 0.94)), mat, Vector3(0.05 if row % 2 == 0 else -0.05, -0.6 + row * 0.5, -2.0 + n + (0.25 if row % 2 == 0 else -0.25))))
+	var l := Label3D.new()
+	l.text = "pf: block all"
+	l.font_size = 56
+	l.outline_size = 16
+	l.pixel_size = 0.005
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	l.position = Vector3(0, 2.75, 0.5)
+	root.add_child(l)
+	return root
+
+# The gray squares a picture editor shows where there is nothing.
+static func checks(wide: float) -> MeshInstance3D:
+	var img := Image.create(2, 2, false, Image.FORMAT_RGB8)
+	for i in 4:
+		img.set_pixel(i % 2, i / 2, Color(0.4, 0.4, 0.4) if (i % 2 + i / 2) % 2 == 0 else Color(0.6, 0.6, 0.6))
+	var mat := flat(Color(0.9, 0.9, 0.9))
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_texture = ImageTexture.create_from_image(img)
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	mat.uv1_scale = Vector3(wide, 24, 1)
+	var quad := QuadMesh.new()
+	quad.size = Vector2(wide, 24)
+	var m := part(quad, mat)
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return m
+
 static func landing_mark() -> Node3D:
 	var disc := CylinderMesh.new()
 	disc.top_radius = 0.8
@@ -348,6 +437,36 @@ static func bubble(text: String, color: Color) -> Node3D:
 	l.position.z = 0.08
 	root.add_child(l)
 	return root
+
+# What Larry compiles: a box with the name of the package on it, one metre high until posed.
+static func package() -> Node3D:
+	var root := Node3D.new()
+	root.add_child(part(box(Vector3(1.5, 1, 0.8)), flat(Color(0.56, 0.52, 0.78))))
+	for y in [-0.5, 0.5]:   # like the frames of the Portage map
+		root.add_child(part(box(Vector3(1.56, 0.07, 0.86)), flat(Color(0.93, 0.93, 0.96)), Vector3(0, y, 0)))
+	for n in 2:
+		var l := Label3D.new()
+		l.font_size = 64
+		l.outline_size = 0 if n == 0 else 18
+		l.modulate = Color(0.08, 0.06, 0.14) if n == 0 else Color(0.55, 1, 0.55)
+		l.no_depth_test = n == 1
+		l.position = Vector3(0, 0, 0.42) if n == 0 else Vector3(0, 0.78, 0.3)
+		root.add_child(l)
+	return root
+
+static func name_package(node: Node3D, text: String) -> void:
+	var l: Label3D = node.get_child(3)
+	l.text = text.get_slice("/", 1)
+	l.pixel_size = minf(0.0075, 1.38 / (l.text.length() * 38.0))
+	node.set_meta("name", text)
+
+static func pose_package(node: Node3D, tall: float, building: bool, done: float) -> void:
+	node.scale = Vector3.ONE * tall
+	var l: Label3D = node.get_child(4)
+	l.visible = building
+	l.pixel_size = 0.004 / tall
+	l.position.y = 0.5 + 0.2 / tall
+	l.text = "[%3d%%] %s" % [mini(int(done * 100), 100), node.get_meta("name")]
 
 # One of Tux's character missiles, in the colour of whoever it belongs to.
 static func glyph(text: String, color: Color) -> Node3D:
@@ -420,3 +539,28 @@ static func trail(node: Node3D, vel: Vector2, longest: int) -> void:
 			mesh.surface_set_color(Color(1.0, 0.5, 0.1, 0.85 * left))
 			mesh.surface_add_vertex(path[i] + side * k - Vector3(0, 0, 0.1))
 	mesh.surface_end()
+
+# Four corners closing in on whoever a character missile is aiming at. Call it every frame, sure goes from 0 to 1.
+static func lock_on(node: Node3D, at: Vector3, sure: float, color: Color) -> void:
+	if not enabled:
+		return
+	var n: Node3D = node.get_node_or_null("Lock")
+	if n == null:
+		n = Node3D.new()
+		n.name = "Lock"
+		n.top_level = true
+		for i in 4:
+			var out := Vector2(1 if i % 2 == 0 else -1, 1 if i < 2 else -1)
+			for flat_one in [true, false]:
+				var q := bar(color.lerp(Color.WHITE, 0.25), 15)
+				q.scale = Vector3(0.34, 0.07, 1) if flat_one else Vector3(0.07, 0.34, 1)
+				q.position = Vector3(out.x * (0.83 if flat_one else 0.965), out.y * (0.965 if flat_one else 0.83), 0)
+				n.add_child(q)
+		node.add_child(n)
+	n.global_transform = Transform3D(Basis(Vector3.BACK, (1.0 - sure) * PI / 2).scaled(Vector3.ONE * lerpf(2.0, 0.95, sure)), at)
+	n.visible = sure < 0.6 or int(sure * 20) % 2 == 0   # blinks once it is sure
+
+static func lock_off(node: Node3D) -> void:
+	var n := node.get_node_or_null("Lock")
+	if n:
+		n.queue_free()

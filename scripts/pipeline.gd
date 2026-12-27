@@ -71,5 +71,6 @@ func draw() -> void:
 	var blink := left_over() < TURN and (frame / 8) % 2 == 0
 	for s in stripes:
 		s[1].position = Vector3(s[0].x0 + fposmod(s[2] + rolled, 4.4), s[0].top + 0.005, 0)
+		s[1].visible = s[0].over(s[1].position.x)
 	for f in floors:
 		f.tint(Color(0.85, 0.65, 0.2) if blink else GRAY)

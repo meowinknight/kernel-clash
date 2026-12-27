@@ -1,0 +1,9 @@
+Larry the Cow
+Source: https://wiki.gentoo.org/wiki/File:Larry-the-cow-full.svg
+"Male edition by Ethan Dunham and Matteo Pescarin, licensed under CC-BY-SA/2.5"
+
+This asset is licensed under the terms of the Creative Commons Attribution-ShareAlike 2.5 license:
+https://creativecommons.org/licenses/by-sa/2.5/
+
+Changes for Kernel Clash: cut into pieces, hidden parts of a leg filled in, converted to PNG with the distance to the
+edge in one channel. The changed files (characters/larry_*.png) are under the same license.

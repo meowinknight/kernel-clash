@@ -230,7 +230,7 @@ func run_fight() -> void:
 	if m.is_empty():
 		pass
 	elif app.paused:   # the menu is open, but the fight goes on
-		if m.start and stage == "fight":
+		if m.start and stage == "fight" and app.asking.is_empty():
 			app.close_pause()
 		else:
 			app.run_menu(m)
@@ -275,7 +275,7 @@ func after_menu() -> Array:
 		[app.fixed("Leave"), func(): show_lobbies("You left.")]]
 
 func fight_menu() -> Array:
-	return [[app.fixed("Resume"), app.close_pause], [app.fixed("Leave the match"), func(): show_lobbies("You left.")]]
+	return [[app.fixed("Resume"), app.close_pause], [app.fixed("Options"), app.pause_options], [app.fixed("Leave the match"), func(): show_lobbies("You left.")]]
 
 # ---- names and chat ----
 

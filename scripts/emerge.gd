@@ -88,7 +88,7 @@ func tick(duel) -> void:
 				wait = WAIT
 				go("wait")
 	slab.on = state == "installed"
-	if slab.on:
+	if state == "installed":
 		slab.x0 = spot - package[1] / 2
 		slab.x1 = spot + package[1] / 2
 		slab.top = package[2]
@@ -170,8 +170,13 @@ func show_parts() -> void:
 		y = lerpf(10.0, 0.0, pow(frame / float(FALL), 2))
 	elif state == "installed" and STAY - frame < BLINK:
 		block.visible = (frame / 5) % 2 == 0
-	block.scale = Vector3(w, h, DEPTH)
-	block.position = Vector3(spot, y + h / 2, 0)
+	var left := piece(spot - w / 2, spot + w / 2)
+	var from := left.x
+	var to := left.y
+	block.visible = block.visible and to > from
+	label.visible = label.visible and spot > from and spot < to
+	block.scale = Vector3(maxf(to - from, 0.01), h, DEPTH)
+	block.position = Vector3((from + to) / 2, y + h / 2, 0)
 	label.text = package[0]
 	label.pixel_size = minf(0.0045, w * 0.9 / (package[0].length() * 36.0))
 	if state == "build":   # the name lies on the floor inside the outline

@@ -5,7 +5,7 @@ class_name Lockstep
 # yet, so a lost packet does no harm.
 
 const SIZE := 5              # bytes per input
-const BUTTONS := ["block", "jump", "light", "heavy", "special", "normal", "dash"]
+const BUTTONS := ["block", "jump", "light", "heavy", "special", "normal", "dash", "hold"]
 const MOST := 60             # inputs in one packet
 const CHECK := 30            # frames between comparisons of the two games
 const LONGEST := 12          # most frames of delay

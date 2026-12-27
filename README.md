@@ -9,7 +9,7 @@ Built with **Godot 4.8** and models from [SuperTuxKart](https://supertuxkart.net
 > **Status: prototype.** The name is a working title. The gray look and the plain menus are on purpose: moves,
 > fighters and maps come first. Almost all sound effects are switched off for now; the music is on.
 
-- 10 fighters in 7 classes, each with a special and an ultimate that fit who they are
+- 11 fighters in 8 classes, each with a special and an ultimate that fit who they are
 - 7 maps with their own layout and their own way to hurt you
 - Parries, guard breaks, launchers, air attacks, cancels and a stun evade
 - Against the CPU (3 levels), an arcade ladder, two players on one machine or online, and training
@@ -63,6 +63,14 @@ Each is the whole game in one file. When sharing one, add `README.md`, `CREDITS.
 This needs Godot's export templates once: in the editor, *Editor > Manage Export Templates > Download*. Linux and
 Windows are set up; other systems need their own preset in `export_presets.cfg`.
 
+### Updates
+
+From 0.4.0 on the game updates itself. When it starts it asks GitHub for the newest release, and the version row in the title
+menu says what came of it. If there is a newer one, press that row to download it and once more to restart into it; closing the
+game instead installs it too. Without internet nothing happens, and the row can be pressed to look again. Nothing about you or
+the game is sent. For a release, `config/version` in `project.godot` has to be the same as its tag (`v0.4.0` for `0.4.0`), and
+the two packed files keep their names.
+
 ## Controls
 
 The first gamepad is player 1, the second is player 2. The keyboard always works too. Buttons are named as on an
@@ -86,6 +94,13 @@ Xbox pad.
 | Menu: confirm / back | A / B | J or Enter / K or Backspace | Numpad 1 / 2 |
 
 F11 toggles fullscreen.
+
+These are the defaults. **Options**, in the main menu and while paused, changes the keys of both players and the gamepad buttons, and has
+separate volumes for music and sound effects. A key that is already used is swapped, so nothing is ever on two actions,
+except up and jump. Movement on a gamepad, Esc, F11 and T stay as they are. The choices are kept in `options.cfg` in the game's
+user folder (`~/.local/share/godot/app_userdata/Kernel Clash` on Linux).
+
+New here? **Tutorial** in the main menu teaches all of this step by step.
 
 ## How a fight works
 
@@ -143,6 +158,11 @@ knockback**, so make room first.
 
 Falling off the map costs 20 health. You drop back in, and can't be hit for 1.5 seconds.
 
+### The last hit
+
+The hit that ends a round knocks back much more than any other. The one that ends the match sends the loser off the map,
+through everything in the way, and what comes back up is a core dump.
+
 ## The fighters
 
 ![Six class skills: pogo, flap, homing messages, brush stroke, a placed shape and a clone](docs/skills.jpg)
@@ -152,7 +172,7 @@ Falling off the map costs 20 health. You drop back in, and can't be hit for 1.5 
 | Fighter | From | Class | Skill (heavy button) | Special | Ultimate |
 |---|---|---|---|---|---|
 | **Tux** | Linux | Rushdown | Pogo | Belly slide | Boot sequence or cat /dev/random |
-| **Gnu** | GNU | Heavy | | Coreutils and friends | Copyleft |
+| **Gnu** | GNU | Heavy | | Coreutils and friends | Copyleft or Emacs |
 | **Konqi** | KDE | Heavy | | Fire breath | Popups |
 | **Kiki** | Krita | Zoner | Brush stroke | Wet paint | Cut |
 | **Suzanne** | Blender | Builder | Primitive | Default cube | Primitives |
@@ -161,6 +181,7 @@ Falling off the map costs 20 health. You drop back in, and can't be hit for 1.5 
 | **Puffy** | OpenBSD | Heavy | | Puff up | pledge() |
 | **eMule** | eMule | Heavy | | Donkey kick | Peer to peer |
 | **Pidgin** | Pidgin | Ranged | Flap | Instant messages | Unread messages |
+| **Larry** | Gentoo | Paper | Paper plane | emerge | USE flags |
 
 ### Tux: Rushdown
 
@@ -170,16 +191,21 @@ Falling off the map costs 20 health. You drop back in, and can't be hit for 1.5 
 - Two ultimates, chosen on the select screen with up and down:
   - **Boot sequence.** Mash light 3 times. Each press starts a service, which sends out a small sliding Tux.
   - **cat /dev/random.** Five characters that never stop changing circle Tux wherever he goes. Each press of special
-    shoots one, for 7 damage. Getting hit loses those still circling. A parry doesn't destroy one: it changes sides and
-    flies back, 15% faster (up to double speed) and 3 damage stronger, without a limit. That can be parried too, and so
+    shoots one: it goes straight up, locks on for 0.4 seconds, then dives at the foe, fast and homing, for 7 damage. Getting hit
+    loses those still circling. A parry doesn't destroy one: it changes sides and flies straight back, 8% faster (up to
+    1.4 times the speed) and 3 damage stronger, without a limit. That can be parried too, and so
     on. Each needs its own press of block; holding it only blocks. From the third parry on it burns, just for show.
 
 ### Gnu: Heavy
 
 - **Coreutils and friends.** Lobs 8 small GNU programs, such as `gcc`, `bash` and `emacs`. If Gnu gets hit, the rest
   are lost.
-- **Copyleft.** Meditates, glowing. Mash light 3 times and a huge GPL logo falls on the foe for 30 damage. It
-  follows them at first, then drops.
+- Two ultimates, chosen on the select screen with up and down:
+  - **Copyleft.** Meditates, glowing. Mash light 3 times and a huge GPL logo falls on the foe for 30 damage. It
+    follows them at first, then drops.
+  - **Emacs.** Hammers on his laptop until a macro shows up: one random button. Press it within a second and the foe's config is
+    edited. For 5 seconds they walk backwards, up is down, and every attack button, jump and dash does what another one
+    should. Only block still works. The wrong button, or none, wastes the meter. The foe can parry the edit.
 
 ### Konqi: Heavy
 
@@ -240,6 +266,26 @@ Falling off the map costs 20 health. You drop back in, and can't be hit for 1.5 
 - **Instant messages.** Three homing chat bubbles. The foe can hit them away.
 - **Unread messages.** Eight messages pop up around the foe, then fly in one by one.
 
+### Larry: Paper
+
+The only flat one: the official drawing of Larry the Cow, cut out and moved like a puppet. He turns edge-on to block, crumples
+when hit, comes down slowly and gets knocked further than most.
+
+- **Light attack.** A headbutt.
+- **Paper plane.** Folds himself up, takes off and turns towards the foe. Once before landing.
+- **emerge.** Hold the button to compile, let go to throw. The longer it builds, the bigger the package and the damage: nano (4),
+  git (6), python (9), gcc (13), firefox (17) and, after 2.2 seconds, qtwebengine (22). It comes down where the foe is.
+  A hit fails the build. A parry sends the package back, a bit faster and for 3 more damage each time, as `-r1`, `-r2` and so on:
+  package tennis.
+- **USE flags.** One random flag for 5 seconds. 1 time in 6 it is a minus, which does the opposite.
+
+| Flag | + | - |
+|---|---|---|
+| `lto` | 60% faster | 40% slower |
+| `hardened` | Takes 60% less damage | Takes 50% more |
+| `avx2` | Does 60% more damage | Does 40% less |
+| `threads` | Compiles 5 times as fast, with a shorter cooldown | Half as fast, with a longer one |
+
 ![Four ultimates: Peer to peer, TTY3, Cut and Popups](docs/ultimates.jpg)
 
 ## Frame data
@@ -259,6 +305,7 @@ The game runs at 60 frames per second. **Startup** is the wait before a move can
 | Puffy | 4.9 | 11.8 | 5 dmg, 5 startup | 12 dmg, 13 startup | 11 dmg, 10 startup | 2 s |
 | eMule | 5.5 | 11.4 | 6 dmg, 5 startup | 14 dmg, 11 startup | 15 dmg, 13 startup | 2 s |
 | Pidgin | 5.6 | 10.4 | 3 dmg, 7 startup, a shot | no damage, 3 startup | 3 × 4 dmg, 13 startup | 4.3 s |
+| Larry | 5.5 | 11.0 | 5 dmg, 6 startup | 9 dmg, 9 startup | 4 to 22 dmg, 10 startup and the build | 1.8 s |
 
 A plain light is active for 3 frames and recovers in 10; a plain heavy for 4 and in 20.
 
@@ -267,10 +314,10 @@ have as well:
 
 | Move | Startup | Active | Recovery | Damage | Who |
 |---|---|---|---|---|---|
-| Launcher (up + heavy) | 9 | 5 | 24 | heavy − 4 | Heavies, Tux, Suzanne, Wilber |
-| Sweep (down + heavy) | 8 | 4 | 20 | heavy − 5 | Heavies, Tux, Suzanne, Wilber |
+| Launcher (up + heavy) | 9 | 5 | 24 | heavy − 4 | Heavies, Tux, Suzanne, Wilber, Larry |
+| Sweep (down + heavy) | 8 | 4 | 20 | heavy − 5 | Heavies, Tux, Suzanne, Wilber, Larry |
 | Air light | 4 | 12 | 8 | as light | Everyone but Pidgin, who shoots |
-| Air heavy | 9 | 10 | 14 | heavy − 3 | Heavies; Tux, Xue and Pidgin once their skill is used up |
+| Air heavy | 9 | 10 | 14 | heavy − 3 | Heavies; Tux, Xue, Pidgin and Larry once their skill is used up |
 
 Kiki, Xue and Pidgin have no launcher or sweep, because their skill uses the stick to aim.
 
@@ -286,6 +333,7 @@ Kiki, Xue and Pidgin have no launcher or sweep, because their skill uses the sti
 | **Git merge** | Two halves, `main` and a feature branch, with `HEAD` above | The branches drift apart, then slam together. Whoever is on the seam is a merge conflict: 14 damage |
 | **Dependency hell** | Six packages that hold each other up | Damage dealt to someone standing on a package wears it down, and now and then one is yanked. When it breaks, everything that depends on it falls too. It is installed again after 8 seconds |
 | **Screensaver** | A pit between two steps | A bouncing logo does 10 damage on touch. If it goes exactly into a corner, both ultimates are ready |
+| **GRUB** | An island with three boot entries above, each one another map | Every hit moves the highlight. After 8 seconds the highlighted map boots under everyone's feet and runs for 24 seconds, gimmick and music included. Then it reboots into the menu. The background is a real GRUB screen, with its texts and font |
 | **Pipeline** | Three conveyor belts, `cat`, `grep` and `sort`, each lower than the last | Carries everyone towards `/dev/null`. Now and then the pipe runs backwards. The belts blink first |
 
 **Thin floors** can be jumped onto from below, and dropped through with down + jump.
@@ -297,10 +345,14 @@ Kiki, Xue and Pidgin have no launcher or sweep, because their skill uses the sti
 - **Arcade.** Everyone else in a row, on random maps. The CPU starts one level below the one you picked and gets
   harder every 3 wins. Losing lets you try the same fight again.
 - **Two players.** Two gamepads, a gamepad and the keyboard, or both on the keyboard.
+- **Tutorial.** Twelve short lessons as Gnu, from walking to parry tennis. Steps can be skipped in the pause menu.
 - **Play online.** Host a lobby, or pick one from the list. The host's *Map* and *Sudo pickup* settings count. Everyone
   plays with the player 1 controls. See [Online play](#online-play).
 - **Training.** No time limit, both fighters heal, short cooldowns and a meter that fills by itself. Pause to choose
   what the dummy does.
+
+**The View button** of a gamepad (the small one on the left, or -) fills all your bars in training and gives you sudo.
+If Wilber has cleared all he can, it brings the map back too.
 
 **The training dummy** has three settings, which can be combined:
 
@@ -325,6 +377,22 @@ The colour goes away 0.75 seconds after the last stun. The evade is not counted,
 
 **Sudo pickup** is off by default. When it is on, a `sudo` box drops in every 10 to 16 seconds. Whoever touches it is
 root for 5 seconds: double damage, and hits don't move them.
+
+Root also comes with its own ultimate, once per box and without needing the meter: press special while root.
+
+| Fighter | As root |
+|---|---|
+| **Tux** | **rm -rf.** Pulses red for 5 seconds. If he lands a hit before he takes one, a random move of the foe is removed until the round ends: light, heavy or skill, special, ultimate, dash or block. Light and heavy never both go, however often he does it. A blocked hit does nothing, and a parry ends it |
+| **Wilber** | **Clear selection.** Selects a random third of the map: left, middle or right. After 1.7 seconds it is cleared until the round ends. The next sudo clears another third. The last one always stays; with that, he has his usual ultimate. On Dependency hell and GRUB the middle always stays |
+| **Gnu** | **shred.** Runs at the foe and grabs them, blocking or not. Three passes empty their evade, guard and meter. Can be parried |
+| **Konqi** | **DrKonqi.** His next hit within 5 seconds crashes the foe. They are frozen for 2 seconds, until someone clicks *Restart Application*, or until they are hit. After that their special, evade and dash have to recover |
+| **Kiki** | **Multibrush.** For 5 seconds every brush stroke and paint throw is copied 6 times in a circle around her |
+| **Suzanne** | **G, R, S.** Grabs, rotates and scales the foe. Steer them anywhere for up to 1.3 seconds, any attack button lets go. They can still save themselves. Can be parried |
+| **Puffy** | **pf: block all.** A firewall between the two splits the map for 6 seconds. Only Puffy and his attacks get through, both ways |
+| **Xue** | **Roll up.** The foe is squashed flat for 4 seconds, and only able to walk and jump. Can be parried |
+| **eMule** | **Queue rank.** For 5 seconds every button the foe presses, block too, waits a second before it does anything. Walking is not delayed. Can be parried |
+| **Pidgin** | **Buddy pounce.** For 5 seconds, whenever the foe starts an attack or ultimate, Pidgin pounces on them before it lands. Don't attack, and nothing happens |
+| **Larry** | **emerge -e @world.** After 1.5 seconds another random map takes over, all of it paper, until the round ends. The foe turns into a flat cardboard figure: falls slower and gets knocked further. Both are animated at 12 frames per second there, only for show, and all text is in a comic font. A K.O. there ends in one of 6 ways: torn, shredded, crumpled, burnt, folded into a plane or erased. None comes twice before all were there |
 
 ## Online play
 
@@ -388,12 +456,18 @@ Controls ──> command dictionaries ──> Duel.tick()
 | `scripts/exact.gd` | Sine and the like, with the same result on every system |
 | `scripts/arena.gd` | The base map: floors, and every question about the ground |
 | `scripts/maps.gd` | The list of maps |
-| `scripts/emerge.gd`, `panic.gd`, `merge.gd`, `depends.gd`, `saver.gd`, `pipeline.gd` | The maps |
+| `scripts/emerge.gd`, `panic.gd`, `merge.gd`, `depends.gd`, `saver.gd`, `pipeline.gd`, `grub.gd` | The maps |
+| `scripts/dr_konqi.gd` | The crash window of Konqi's root ultimate |
+| `scripts/core_dump.gd` | What is left of whoever loses the match |
 | `scripts/rig.gd` | Poses, and how they are put on a skeleton |
+| `scripts/paper.gd` | Larry: a drawing on anchors instead of a model, with his own poses |
+| `scripts/paper_end.gd`, `rubble.gd` | The endings of the paper world, and the blocks a package falls apart into |
+| `scripts/updater.gd` | Looks for a newer release and installs it |
 | `scripts/fx.gd` | Effects: flames, smoke, paint, bubbles, bars |
 | `scripts/stage.gd`, `tty.gd`, `boot.gd` | The scene around a map, the log behind it, TTY3 |
 | `scripts/overlay.gd`, `hud.gd`, `ui.gd` | Popups and paint, the bars, plain menu parts |
 | `scripts/app.gd` | Menus, the camera, starting matches |
+| `scripts/settings.gd`, `tutorial.gd` | The options that are kept, and the lessons |
 | `scripts/sfx.gd` | Plays whatever sounds exist in `audio/`, and the songs in `music/` |
 | `characters/` | Models, and `characters.json`, which names the bones used for each |
 
@@ -445,7 +519,10 @@ Floor kinds: `land` has solid sides, `block` stands on something else, `thin` ca
 5. Tell the CPU when to use the special, in `wants_special()` in `scripts/controls.gd`.
 6. Copy the license notice to `licenses/` and add a line to `CREDITS.md`.
 
-The select screen is laid out for ten cards; more need smaller ones (`CARD` in `scripts/app.gd`).
+A flat fighter like Larry needs pictures instead of a model, and `"paper": true` with anchors and layers in
+`characters.json`; see `scripts/paper.gd`.
+
+The select screen is laid out for eleven cards; more need smaller ones (`CARD` in `scripts/app.gd`).
 
 ### Adding sounds
 
@@ -464,7 +541,6 @@ how loud each is. Only use songs whose license allows it, and add them to `CREDI
 - Only the Portage explosion has a sound effect.
 - Online play has no rollback, so distance is felt as input delay, and no relay for networks that block direct
   connections.
-- Controls can't be changed in the game.
 
 ## Credits and licenses
 

@@ -1,0 +1,17 @@
+[remap]
+
+importer="font_data_bmfont"
+type="FontFile"
+uid="uid://cw61vc7hscm5l"
+path="res://.godot/imported/grub.fnt-491d4e874f3e3b0c4e9c59f1ea380b9d.fontdata"
+
+[deps]
+
+source_file="res://art/grub.fnt"
+dest_files=["res://.godot/imported/grub.fnt-491d4e874f3e3b0c4e9c59f1ea380b9d.fontdata"]
+
+[params]
+
+fallbacks=[]
+compress=true
+scaling_mode=1

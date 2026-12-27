@@ -11,8 +11,13 @@ const PEER_HIT := {"damage": 6, "stun": 18, "push": Vector2(2.5, 3), "no_meter":
 const MESSAGE_HIT := {"damage": 5, "stun": 16, "push": Vector2(1.5, 1), "no_meter": true}
 const BREACH_HIT := {"damage": 9, "stun": 36, "push": Vector2(0, 3), "no_meter": true}
 const GLYPH_HIT := {"damage": 7, "stun": 16, "push": Vector2(2, 1), "no_meter": true}
-const GLYPH_SPEED := 9.0
-const GLYPH_FASTEST := 18.0
+const GLYPH_SPEED := 18.0
+const GLYPH_FASTEST := 26.0
+const GLYPH_FASTER := 1.08      # by every parry
+const GLYPH_TURN := 0.08        # how far it can turn in a frame
+const GLYPH_RISE := 14          # frames going straight up when shot
+const GLYPH_LOCK := 24          # then it hangs there, aiming
+const GLYPH_HIGH := 2.7         # above whoever shot it
 const GLYPH_BURNS := 3          # from this parry on it is on fire, only for show
 const GLYPH_GROWS := 3          # damage added by every parry, without a limit
 const PLEDGE_TIME := 300
@@ -21,11 +26,32 @@ const PAINT_TIME := 180
 const LINE_DELAY := 16          # frames between finishing the line and the cut
 const BOOT_TIME := 170
 const BOOT_HEAL := 12
+const MANGLE_TIME := 300
+const RF_TIME := 300            # how long Tux pulses red
+const RF_COUNT := 1
+const SHRED_HIT := {"damage": 2, "stun": 30, "push": Vector2.ZERO, "no_meter": true}
+const CRASH_ARMED := 300        # how long Konqi has to land that hit
+const CRASH_TIME := 120
+const MULTI_TIME := 300
+const MULTI := 6
+const WALL_TIME := 360
+const HELD_STUN := 24           # after Suzanne lets go
+const ROLL_TIME := 240
+const QUEUE_TIME := 300
+const POUNCE_TIME := 300
+const USE_TIME := 300
+const USE := {"lto": "faster", "hardened": "tougher", "avx2": "stronger", "threads": "quicker compiler"}
+const USE_MINUS := {"lto": "slower", "hardened": "fragile", "avx2": "weaker", "threads": "slower compiler"}
+const USE_MINUS_ONE_IN := 6
+const POUNCE_REST := 40         # frames between two pounces
+const POUNCE_MOVE := {"pose": "dive", "startup": 1, "active": 4, "recovery": 8, "damage": 6, "stun": 26, "push": Vector2(5, 4),
+	"box": Rect2(-0.9, -0.3, 1.8, 1.7), "no_meter": true}
+const REMOVABLE := ["light", "heavy", "special", "ultimate", "dash", "block"]
 
 static func make(id: String, pick: int) -> Base:
 	match id:
 		"tux": return Garbage.new() if pick == 1 else Boot.new()
-		"gnu": return Copyleft.new()
+		"gnu": return Emacs.new() if pick == 1 else Copyleft.new()
 		"konqi": return Popups.new()
 		"kiki": return Cut.new()
 		"suzanne": return Shapes.new()
@@ -33,7 +59,24 @@ static func make(id: String, pick: int) -> Base:
 		"puffy": return Pledge.new()
 		"emule": return Peers.new()
 		"pidgin": return Unread.new()
+		"larry": return UseFlags.new()
 	return Tty3.new() if pick == 1 else Shadow.new()
+
+# With sudo everyone who has one does this instead, whichever ultimate they chose.
+static func make_root(id: String) -> Base:
+	match id:
+		"tux": return Rf.new()
+		"wilber": return Clear.new()
+		"gnu": return Shred.new()
+		"konqi": return Crash.new()
+		"kiki": return Multi.new()
+		"suzanne": return Grs.new()
+		"puffy": return Firewall.new()
+		"xue": return Roll.new()
+		"emule": return Queue.new()
+		"pidgin": return Pounce.new()
+		"larry": return World.new()
+	return null
 
 class Base:
 	var d: Duel
@@ -99,6 +142,32 @@ class Mash extends Base:
 	func bot(rng: RandomNumberGenerator, level: int) -> Dictionary:
 		return {"light": hits < PRESSES and rng.randf() < [0.06, 0.1, 0.16][level]}
 
+# Larry with sudo: compiles another map, and everything on it is paper. The foe becomes a cardboard figure.
+class World extends Base:
+	func start() -> void:
+		wind = 18
+		d.say(f, "# emerge -e @world")
+
+	func run(_cmd: Dictionary) -> void:
+		d.compile_world()
+		d.sound.emit("bell")
+		finish(1)
+
+	func pose() -> String: return "summon"
+
+# Larry: a random USE flag for himself. Mostly with a plus.
+class UseFlags extends Base:
+	func run(_cmd: Dictionary) -> void:
+		f.use = USE.keys()[f.rng.randi() % USE.size()]
+		f.use_on = f.rng.randi() % USE_MINUS_ONE_IN != 0
+		f.use_left = USE_TIME
+		d.say(f, (USE if f.use_on else USE_MINUS)[f.use].to_upper())
+		d.sound.emit("bell" if f.use_on else "error")
+		d.burst(Vector3(f.pos.x, f.pos.y + 0.9, 0.5), Color(0.5, 1, 0.5) if f.use_on else Color(1, 0.35, 0.3), 24, 1.5)
+		finish(10)
+
+	func pose() -> String: return "summon"
+
 # Gnu: meditate, mash, and the GPL logo falls.
 class Copyleft extends Mash:
 	const CALM := 30           # he meditates at least this long, however fast the mashing
@@ -123,6 +192,61 @@ class Copyleft extends Mash:
 
 	func pose() -> String: return "meditate"
 
+# Gnu, second choice: he hammers on his laptop until a macro comes up, which is one random button. Pressed in time it edits the foe's config: they
+# walk backwards and their buttons are mixed up. The wrong button, or none, quits.
+class Emacs extends Base:
+	const KEYS := ["light", "heavy", "jump", "special", "dash"]
+	const LIMIT := 60          # frames to press it
+	const BEAT := 5            # frames between two blows on the keyboard
+	var macro := ""
+	var beat := 0
+
+	func start() -> void:
+		node = Fx.laptop(f.info.color)
+		f.rig.pivot.add_child(node)   # turns and floats with him
+		node.position = Vector3(0, 0.62, 0.85)
+		d.say(f, "M-x edit-config")
+
+	func step(cmd: Dictionary) -> void:
+		beat += 1
+		super.step(cmd)
+
+	func run(_cmd: Dictionary) -> void:
+		if macro == "":
+			macro = KEYS[f.rng.randi() % KEYS.size()]
+			f.buffered = ""
+			d.sound.emit("blink")
+			return
+		var b := press()
+		if b == "" and t <= LIMIT:
+			return
+		if b != macro:
+			d.say(f, "C-g  Quit")
+			f.fizzle()
+			return
+		if foe.can_parry():
+			d.parry(foe, f.facing, true)
+			return
+		foe.mangle(f.rng)
+		d.say(f, "Wrote ~/.emacs")
+		d.sound.emit("error")
+		d.burst(Vector3(foe.pos.x, foe.pos.y + 1.0, 0.5), f.info.color, 20, 1.4)
+		for k in ["light", "heavy", "jump"]:
+			d.arena.line.emit("(global-set-key (kbd \"%s\") '%s)" % [k, foe.remap[k]], Color(f.info.color, 0.8))
+		finish(10)
+
+	func prompt() -> Array:
+		return [[macro, false]] if macro != "" else []
+
+	func pose() -> String: return "type_l" if (beat / BEAT) % 2 == 0 else "type_r"
+
+	func bot(rng: RandomNumberGenerator, level: int) -> Dictionary:
+		if macro == "" or t < [30, 22, 16][level]:
+			return {}
+		if rng.randf() < [0.012, 0.006, 0.002][level]:   # a typo
+			return {KEYS[rng.randi() % KEYS.size()]: true}
+		return {macro: rng.randf() < [0.05, 0.09, 0.15][level]}
+
 # Tux: every press starts a service, which sends out a small sliding Tux.
 class Boot extends Mash:
 	const GAP := 12            # frames between two of them, however fast the mashing
@@ -145,6 +269,233 @@ class Boot extends Mash:
 			else:
 				f.fizzle()
 
+# Tux with sudo: he pulses red. If he lands a hit before he takes one, one of the foe's moves is gone
+# until the round ends, see remove_moves().
+class Rf extends Base:
+	func start() -> void:
+		wind = 18
+		d.say(f, "# rm -rf")
+
+	func run(_cmd: Dictionary) -> void:
+		f.armed = RF_TIME
+		d.sound.emit("summon")
+		finish(1)
+
+# Wilber with sudo: selects a random third of the map and clears it. The next time another third goes,
+# but the last one always stays.
+class Clear extends Base:
+	const CLOSING := 100       # frames to get out of it
+
+	func start() -> void:
+		wind = 18
+		d.say(f, "# Clear selection")
+
+	func run(_cmd: Dictionary) -> void:
+		d.arena.select_third(CLOSING)
+		d.sound.emit("bell")
+		finish(1)
+
+# Gnu with sudo: runs at the foe and grabs them, blocking or not. Three passes, each empties a bar.
+class Shred extends Base:
+	const RUN := 18            # frames he runs for
+	const PASS := 20
+	const BARS := ["evade", "guard", "meter"]
+	var caught := -1           # frames since then
+
+	func start() -> void:
+		d.say(f, "# shred")
+
+	func run(_cmd: Dictionary) -> void:
+		press()
+		if caught < 0:
+			f.vel.x = f.facing * 9.0 if d.arena.top_at(f.pos.x + f.facing * 0.6, f.pos.y) != Arena.NONE else 0.0
+			if absf(foe.pos.x - f.pos.x) < 1.25 and absf(foe.pos.y - f.pos.y) < 1.0 and foe.invuln == 0 and foe.depth == 0.0 and not foe.hidden and foe.state != "ko":
+				if foe.can_parry():
+					d.parry(foe, f.facing, true)
+					return
+				caught = 0
+				f.face(foe)
+			elif t > RUN:
+				d.say(f, "shred: missing file operand")
+				finish(30)
+				return
+			else:
+				return
+		f.vel.x = 0.0
+		if foe.state == "ko":
+			finish(10)
+			return
+		foe.pos = Vector2(f.pos.x + f.facing * 0.95, maxf(foe.pos.y, f.pos.y))
+		foe.vel = Vector2.ZERO
+		if caught % PASS == 0:
+			var n := caught / PASS
+			if n == 3:
+				foe.vel = Vector2(f.facing * 5.0, 5.0)
+				foe.grounded = false
+				finish(10)
+				return
+			d.strike(foe, SHRED_HIT, f.facing, true)
+			foe.set(BARS[n], 0)
+			d.say(f, "pass %d/3 (%s)" % [n + 1, BARS[n]])
+			d.arena.line.emit("shred: %s: pass %d/3 (random)..." % [foe.id, n + 1], Arena.RED)
+			d.burst(Vector3(foe.pos.x, foe.pos.y + 1.0, 0.5), Color(0.8, 0.8, 0.8), 24, 1.2)
+		caught += 1
+
+	func pose() -> String: return "cast_wind" if wind > 0 else ("cast" if caught < 0 or (caught / 5) % 2 == 0 else "smash")
+
+# Konqi with sudo: his next hit crashes the foe, see Fighter.crashed.
+class Crash extends Base:
+	func start() -> void:
+		wind = 18
+		d.say(f, "# DrKonqi")
+
+	func run(_cmd: Dictionary) -> void:
+		f.armed = CRASH_ARMED
+		d.sound.emit("summon")
+		finish(1)
+
+static func crash(d: Duel, f: Fighter, foe: Fighter) -> void:
+	f.armed = 0
+	foe.crashed = CRASH_TIME
+	foe.stun = CRASH_TIME
+	foe.invuln = 20            # what is left of that same attack does not end it
+	foe.vel = Vector2.ZERO
+	foe.buffered = ""
+	foe.enter("dizzy")
+	d.say(f, "CRASHED")
+	d.arena.line.emit("%s: segfault at 0 ip 00007f3a error 4" % foe.id, Arena.RED)
+	d.sound.emit("error")
+
+# Kiki with sudo: whatever she paints is painted six times, in a circle around her.
+class Multi extends Base:
+	func start() -> void:
+		wind = 18
+		d.say(f, "# Multibrush")
+
+	func run(_cmd: Dictionary) -> void:
+		f.multi = MULTI_TIME
+		f.cooldown = 0
+		d.sound.emit("summon")
+		finish(1)
+
+# Suzanne with sudo: the foe is a selected object. She moves it around, then lets go.
+class Grs extends Base:
+	const LONGEST := 80
+	const SPEED := 5.5
+
+	func start() -> void:
+		wind = 18
+		d.say(f, "# G, R, S")
+
+	func run(cmd: Dictionary) -> void:
+		if t == 1:
+			if foe.can_parry():
+				d.parry(foe, f.facing, true)
+				return
+			if foe.invuln > 0 or foe.depth != 0.0 or foe.hidden or foe.state == "ko":
+				f.fizzle()
+				return
+			d.sound.emit("bell")
+		var b := press()
+		if t > LONGEST or (t > 15 and b in ["light", "heavy", "special"]):
+			foe.held = 0
+			d.sound.emit("back")
+			finish(14)
+			return
+		foe.held = 2
+		var to := foe.pos + Vector2(cmd.get("x", 0.0), cmd.get("y", 0.0)) * SPEED * Fighter.DT
+		if t <= 15:
+			to.y += 0.08
+		to = Vector2(clampf(to.x, -8.5, 8.5), clampf(to.y, 0.0, 6.0))
+		for s in d.arena.floors:   # not into the ground
+			if s.on and s.kind != "thin" and s.over(to.x, Fighter.HALF_WIDTH) and to.y < s.top and to.y > s.top - s.thick - 1.6:
+				to.y = s.top
+		foe.pos = to
+
+	func pose() -> String: return "summon"
+
+	func bot(_rng: RandomNumberGenerator, _level: int) -> Dictionary:   # over the closest edge
+		return {"x": 1.0 if foe.pos.x >= 0.0 else -1.0, "light": d.arena.top_at(foe.pos.x) == Arena.NONE and t > 20}
+
+# Puffy with sudo: a wall that only he and his attacks can pass, see Duel.step_wall().
+class Firewall extends Base:
+	func start() -> void:
+		wind = 18
+		d.say(f, "# pfctl -e")
+
+	func run(_cmd: Dictionary) -> void:
+		d.build_wall(f)
+		finish(4)
+
+	func pose() -> String: return "summon"
+
+# Xue with sudo: rolls the foe up like a window, see Fighter.rolled.
+class Roll extends Base:
+	func start() -> void:
+		wind = 18
+		d.say(f, "# Roll up")
+
+	func run(_cmd: Dictionary) -> void:
+		if foe.can_parry():
+			d.parry(foe, f.facing, true)
+			return
+		foe.rolled = ROLL_TIME
+		foe.buffered = ""
+		if foe.state == "attack":
+			foe.enter("free")
+		d.sound.emit("blink")
+		finish(4)
+
+	func pose() -> String: return "summon"
+
+# eMule with sudo: the foe's buttons go into the queue, see Fighter.through_queue().
+class Queue extends Base:
+	func start() -> void:
+		wind = 18
+		d.say(f, "# Queue rank")
+
+	func run(_cmd: Dictionary) -> void:
+		if foe.can_parry():
+			d.parry(foe, f.facing, true)
+			return
+		foe.queued = QUEUE_TIME
+		d.sound.emit("error")
+		finish(4)
+
+	func pose() -> String: return "summon"
+
+# Pidgin with sudo: whenever the foe starts an attack, Pidgin is there first.
+class Pounce extends Base:
+	func start() -> void:
+		wind = 18
+		d.say(f, "# Buddy pounce")
+
+	func run(_cmd: Dictionary) -> void:
+		f.pounce = POUNCE_TIME
+		f.pounce_rest = 0
+		d.sound.emit("bell")
+		finish(1)
+
+static func step_pounce(d: Duel, f: Fighter) -> void:
+	var foe := d.foe_of(f)
+	if f.pounce == 0 or f.pounce_rest > 0 or f.state not in ["free", "attack", "dash", "blockstun"] or foe.invuln > 0 or foe.depth != 0.0 or foe.hidden:
+		return
+	if foe.frame != 0 or not (foe.state == "ult" or foe.state == "attack" and foe.move.has("damage")):
+		return
+	f.pounce_rest = POUNCE_REST
+	Fx.smoke(d, Vector3(f.pos.x, f.pos.y + 0.8, 0.5))
+	f.pos = d.beside(foe, -foe.facing)
+	f.vel = Vector2.ZERO
+	f.grounded = f.supported()
+	f.face(foe)
+	f.move = POUNCE_MOVE
+	f.has_hit = false
+	f.connected = false
+	f.buffered = ""
+	f.enter("attack")
+	d.say(f, "POUNCE")
+	d.sound.emit("whoosh")
+
 # Tux, second choice: random characters circle him, and every press of special shoots one. Getting
 # hit loses those that are left. A parry sends one back, see "glyph" below.
 class Garbage extends Base:
@@ -154,7 +505,7 @@ class Garbage extends Base:
 
 	func run(_cmd: Dictionary) -> void:
 		for i in COUNT:
-			d.add_thing("glyph", Fx.glyph(sign_of_noise(), f.info.color), {"owner": f, "move": GLYPH_HIT, "vel": Vector2.ZERO, "held": true, "life": 400, "age": 0, "returns": 0, "beat": i, "pos": f.pos})
+			d.add_thing("glyph", Fx.glyph(sign_of_noise(), f.info.color), {"owner": f, "move": GLYPH_HIT, "vel": Vector2.ZERO, "held": true, "lock": 0, "life": 400, "age": 0, "returns": 0, "beat": i, "pos": f.pos})
 		d.say(f, "$ cat /dev/random")
 		d.sound.emit("summon")
 		finish(6)
@@ -429,7 +780,7 @@ class Peers extends Base:
 			if under == null:
 				under = d.arena.floor_under(d.arena.nearest(foe.pos).x, d.arena.nearest(foe.pos).y)
 			var dir := 1 if sent % 2 == 0 else -1
-			var x := under.x0 if dir > 0 else under.x1
+			var x := under.left() if dir > 0 else under.right()
 			if absf(x - foe.pos.x) < 2.0:   # always some time to see them coming
 				x = foe.pos.x - dir * 2.0
 			Ultimates.runner(d, f, "headbutt", 0.6, 7.5, PEER_HIT, 0.95, Vector2(x, under.top), dir)
@@ -501,7 +852,8 @@ static func step_thing(d: Duel, t: Dictionary, foe: Fighter) -> void:
 			t.node.position = Vector3(t.pos.x, t.pos.y + (sin(t.delay * 0.2) * 0.05 if t.delay > 0 else 0.0), 0.1)
 			t.node.scale = Vector3.ONE * (1.25 if t.delay > 0 and t.delay < 10 else 1.0)
 		"glyph":
-			# Circles its owner until it is shot, then homes in a little. A parry makes it the other fighter's: faster, harder, and on its way back.
+			# Circles its owner until it is shot. Then it goes straight up, locks on and dives at the foe.
+			# A parry makes it the other fighter's: faster, harder, and on its way back at once.
 			t.age += 1
 			if (t.age + t.beat) % 3 == 0:   # 20 new signs a second, not all at once
 				t.node.text = Garbage.sign_of_noise()
@@ -515,10 +867,21 @@ static func step_thing(d: Duel, t: Dictionary, foe: Fighter) -> void:
 				var angle: float = TAU * t.beat / Garbage.COUNT + t.age * 0.07
 				t.pos = t.owner.pos + Vector2(Exact.cosine(angle) * 1.25, 1.0 - Exact.sine(angle) * 0.3)
 				deep = Exact.sine(angle) * 0.8   # behind him and in front of him
+			elif t.lock > 0:
+				t.pos.y += (t.top - t.pos.y) * 0.22
+				if t.lock > 1 or (not foe.hidden and foe.depth == 0.0):   # nobody to aim at: keep looking
+					t.lock -= 1
+				if t.lock <= GLYPH_LOCK:
+					Fx.lock_on(t.node, Vector3(goal.x, goal.y, 0.6), 1.0 - t.lock / float(GLYPH_LOCK), t.owner.info.color)
+				if t.lock == 0:
+					t.vel = (goal - t.pos).normalized() * GLYPH_SPEED
+					Fx.lock_off(t.node)
+					d.burst(Vector3(t.pos.x, t.pos.y, 0.3), t.owner.info.color, 8, 0.8)
+					d.sound.emit("whoosh")
 			else:
 				var want := angle_difference(Exact.angle(t.vel), Exact.angle(goal - t.pos))
 				if absf(want) < PI / 2:   # once past the foe it does not turn around
-					t.vel = Exact.turned(t.vel, clampf(want, -0.035, 0.035))
+					t.vel = Exact.turned(t.vel, clampf(want, -GLYPH_TURN, GLYPH_TURN))
 				t.pos += t.vel * Fighter.DT
 				if fighting and Rect2(t.pos - Vector2(0.25, 0.25), Vector2(0.5, 0.5)).intersects(foe.hurtbox()):
 					match d.strike(foe, t.move, 1 if t.vel.x >= 0 else -1):
@@ -581,6 +944,24 @@ static func step_thing(d: Duel, t: Dictionary, foe: Fighter) -> void:
 					foe.paint = PAINT_TIME
 					foe.paint_color = t.color
 
+static func remove_moves(d: Duel, f: Fighter, foe: Fighter) -> void:
+	f.armed = 0
+	for i in RF_COUNT:
+		var left := REMOVABLE.filter(func(k): return k not in foe.removed)
+		if "light" in foe.removed:   # one of the two stays, or there would be no fight
+			left.erase("heavy")
+		if "heavy" in foe.removed:
+			left.erase("light")
+		if left.is_empty():
+			break
+		var k: String = left[f.rng.randi() % left.size()]
+		foe.removed.append(k)
+		d.arena.line.emit("removed '%s'" % foe.move_name(k), Arena.RED)
+	d.say(f, "REMOVED")
+	d.sound.emit("break")
+	d.shake = maxf(d.shake, 0.4)
+	d.burst(Vector3(foe.pos.x, foe.pos.y + 1.0, 0.5), Color(1, 0.15, 0.1), 30, 2.0)
+
 # Shoot the circling character that is closest to the foe.
 static func shoot_glyph(d: Duel, f: Fighter) -> void:
 	var goal := d.foe_of(f).pos + Vector2(0, 0.9)
@@ -591,8 +972,24 @@ static func shoot_glyph(d: Duel, f: Fighter) -> void:
 	if best.is_empty():
 		return
 	best.held = false
-	best.vel = (goal - best.pos).normalized() * GLYPH_SPEED
+	best.lock = GLYPH_RISE + GLYPH_LOCK
+	best.top = f.pos.y + GLYPH_HIGH
+	for s in d.arena.floors:   # stays under a roof, or it would dive into that
+		var under: float = s.top - (s.thick if s.kind == "block" else 0.7) - 0.3
+		if s.on and s.over(best.pos.x) and under > best.pos.y:
+			best.top = minf(best.top, under)
 	d.sound.emit("throw")
+
+# Frames until it reaches a fighter, or NO_GLYPH when it is on its way elsewhere.
+static func glyph_time(t: Dictionary, f: Fighter) -> int:
+	var way: Vector2 = f.pos + Vector2(0, 0.9) - t.pos
+	if t.lock > 0:
+		return t.lock + int(maxf(way.length() - 0.8, 0.0) / GLYPH_SPEED * 60.0)
+	if way.dot(t.vel) <= 0.0:
+		return Fighter.NO_GLYPH
+	var side := maxf(absf(way.x) - Fighter.HALF_WIDTH - 0.25, 0.0) / maxf(absf(t.vel.x), 1.0)
+	var down := maxf(absf(way.y) - 1.05, 0.0) / maxf(absf(t.vel.y), 1.0)
+	return int(maxf(side, down) * 60.0)
 
 # The one who parried it is its owner now. Each of these needs its own press: holding block does
 # not parry the next one, or a rally would play itself.
@@ -605,7 +1002,7 @@ static func return_glyph(d: Duel, t: Dictionary, who: Fighter) -> void:
 	t.move = t.move.duplicate()
 	t.move.damage += GLYPH_GROWS
 	var to := d.foe_of(who).pos + Vector2(0, 0.9)
-	t.vel = (to - t.pos).normalized() * minf(t.vel.length() * 1.15, GLYPH_FASTEST)
+	t.vel = (to - t.pos).normalized() * minf(t.vel.length() * GLYPH_FASTER, GLYPH_FASTEST)
 	Fx.tint_glyph(t.node, who.info.color)
 	if t.returns > 1:
 		d.say(who, "RALLY %d" % t.returns)

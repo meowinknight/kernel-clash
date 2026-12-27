@@ -2,8 +2,13 @@ class_name Skills
 # The moves that make each class different: the "skill" that replaces heavy, and Pidgin's shots.
 # begin() is called when such a move comes out, step() every frame for what it left behind.
 
-const PROJECTILES := ["program", "message", "lob", "ping", "homing", "runner", "prim", "glyph"]
+const PROJECTILES := ["program", "message", "lob", "ping", "homing", "runner", "prim", "glyph", "package"]
 const BALLS := 2
+const MOST_BUILT := 132
+const PACKAGE_GROWS := 3        # damage added by every parry
+# What Larry is compiling: name, frames it takes, height in metres, damage
+const PACKAGES := [["app-editors/nano", 0, 0.42, 4], ["dev-vcs/git", 16, 0.6, 6], ["dev-lang/python", 36, 0.8, 9], ["sys-devel/gcc", 62, 1.05, 13],
+	["www-client/firefox", 94, 1.35, 17], ["dev-qt/qtwebengine", MOST_BUILT, 1.7, 22]]
 const STROKES := 2
 const BALL_HIT := {"damage": 10, "stun": 28, "push": Vector2(6, 5)}
 
@@ -22,19 +27,23 @@ static func begin(d: Duel, f: Fighter, m: Dictionary) -> void:
 				d.add_thing("homing", Fx.bubble(text, f.info.color), {"owner": f, "move": m, "pos": f.pos + Vector2(f.facing * 0.4, 1.1),
 					"vel": Exact.turned(Vector2(f.facing * 6.0, 0), (i - 1) * 1.0), "life": 150 + i * 10})
 			d.sound.emit("throw")
+		"compile":
+			d.add_thing("package", Fx.package(), {"owner": f, "pos": f.pos + Vector2(0, 2), "vel": Vector2.ZERO, "life": 400, "held": true, "tall": PACKAGES[0][2], "n": -1, "returns": 0, "rest": 0, "time": 0.0})
 		"stroke":
 			var old := mine(d, f, "stroke")
-			if old.size() >= STROKES:
+			if old.size() >= STROKES and f.multi == 0:
 				old[0].life = 15
-			var points := []
 			var from := f.pos + Vector2(0, 0.95)
-			for i in 11:
-				points.append(from + f.aim * (0.4 + i * 0.22) + f.aim.orthogonal() * Exact.sine(i * 0.31) * 0.22)
-			var node := MeshInstance3D.new()
 			var color := Color.from_hsv(d.rng.randf(), 0.7, 1.0)
-			d.add_thing("stroke", node, {"owner": f, "move": m, "pos": points[5], "points": points, "color": color, "life": 110, "done": false})
-			node.position = Vector3.ZERO   # its points are places on the map
-			Fx.stroke(node, points, 0.55, color)
+			for n in Ultimates.MULTI if f.multi > 0 else 1:
+				var aim := Exact.turned(f.aim, TAU * n / Ultimates.MULTI) if n > 0 else f.aim
+				var points := []
+				for i in 11:
+					points.append(from + aim * (0.4 + i * 0.22) + aim.orthogonal() * Exact.sine(i * 0.31) * 0.22)
+				var node := MeshInstance3D.new()
+				d.add_thing("stroke", node, {"owner": f, "move": m, "pos": points[5], "points": points, "color": color, "life": 110, "done": false})
+				node.position = Vector3.ZERO   # its points are places on the map
+				Fx.stroke(node, points, 0.55, color)
 			if not f.grounded:
 				f.vel.y = maxf(f.vel.y, 2.5)
 		"ball":
@@ -103,6 +112,8 @@ static func step(d: Duel, t: Dictionary, foe: Fighter) -> void:
 			var body := foe.hurtbox().grow(0.1)
 			if fighting and not t.done and t.points.any(func(p): return body.has_point(p)):
 				t.done = d.strike(foe, t.move, 1 if foe.pos.x >= t.owner.pos.x else -1) != "miss"
+		"package":
+			step_package(d, t, foe)
 		"prim":
 			t.age += 1
 			var waiting: bool = t.vel == Vector2.ZERO
@@ -136,6 +147,95 @@ static func step(d: Duel, t: Dictionary, foe: Fighter) -> void:
 			if t.life < 8:
 				t.node.scale = Vector3.ONE * maxf(t.life / 8.0, 0.05)
 
+static func step_package(d: Duel, t: Dictionary, foe: Fighter) -> void:
+	var f: Fighter = t.owner
+	if t.held:
+		if f.state != "attack" or not f.move.has("compile"):   # he was hit
+			d.say(f, "* ERROR: %s failed" % PACKAGES[maxi(t.n, 0)][0].get_slice("/", 1))
+			d.sound.emit("error")
+			d.burst(Vector3(t.pos.x, t.pos.y, 0.3), Color(1, 0.3, 0.25), 14, 1.2)
+			Rubble.make(d, t.pos, t.tall, 0.0, Vector2.ZERO, t.node.get_child(0).material_override.albedo_color)
+			t.life = 0
+			return
+		var n := 0
+		while n + 1 < PACKAGES.size() and f.built >= PACKAGES[n + 1][1]:
+			n += 1
+		if n != t.n:
+			t.n = n
+			Fx.name_package(t.node, PACKAGES[n][0])
+			if n > 0:
+				d.sound.emit("blink")
+		t.life = 400
+		t.tall = move_toward(t.tall, PACKAGES[n][2], 0.06)
+		t.pos = f.pos + Vector2(f.facing * 0.45, 1.75 + t.tall / 2)
+		if f.frame > f.move.startup:   # let go: thrown so that it comes down on the foe
+			t.held = false
+			t.tall = PACKAGES[n][2]
+			t.life = 150
+			throw_package(t, foe, f.facing * clampf(absf(foe.pos.x - t.pos.x), 1.5, 8.0), 0.42 + t.tall * 0.22)
+			t.move = {"damage": PACKAGES[n][3], "stun": 18 + n * 4, "push": Vector2(3 + n, 2 + n * 1.2)}
+			d.sound.emit("throw")
+	else:
+		t.time -= Fighter.DT
+		t.rest = maxi(t.rest - 1, 0)
+		if t.returns > 0 and t.time > 0.12:   # a returned one follows the foe a little
+			t.vel.x = move_toward(t.vel.x, (foe.pos.x - t.pos.x) / t.time, 0.5)
+		t.vel.y -= 20.0 * Fighter.DT
+		t.pos += t.vel * Fighter.DT
+		var half := Vector2(t.tall * 0.75, t.tall * 0.5)
+		if d.phase == "fight" and t.rest == 0 and Rect2(t.pos - half * 0.9, half * 1.8).intersects(foe.hurtbox()):
+			match d.strike(foe, t.move, 1 if t.vel.x >= 0 else -1):
+				"miss": pass
+				"parry":
+					return_package(d, t, foe)
+					return
+				_: t.life = 0
+		if t.life > 0 and d.arena.landed(t.pos, half.y, t.vel.y <= 0.0):
+			t.life = 0
+			if t.n >= 3:
+				d.shake = maxf(d.shake, 0.08 * t.n)
+			d.sound.emit("cube")
+		if t.life <= 0:
+			Rubble.make(d, t.pos, t.tall, t.node.rotation.z, t.vel, t.node.get_child(0).material_override.albedo_color)
+	Fx.pose_package(t.node, t.tall, t.held, f.built / float(MOST_BUILT))
+	t.node.position = Vector3(t.pos.x, t.pos.y, 0.05)
+	t.node.rotation.z = 0.0 if t.held else -signf(t.vel.x) * (150 - t.life) * 0.05
+	if t.returns >= Ultimates.GLYPH_BURNS and t.life > 0:
+		Fx.trail(t.node, t.vel, 8 + mini(t.returns, 8))
+
+# So that it comes down on somebody after that many seconds.
+static func throw_package(t: Dictionary, foe: Fighter, far: float, time: float) -> void:
+	t.time = time
+	t.vel = Vector2(far / time, 10.0 * time - (t.pos.y - foe.pos.y - 0.8) / time)
+
+# Parried: it goes back, faster and harder, as the next revision. Every one needs its own press.
+static func return_package(d: Duel, t: Dictionary, who: Fighter) -> void:
+	who.parry_left = 0
+	who.parry_chain = false
+	t.owner = who
+	t.returns += 1
+	t.life = 150
+	t.rest = 10
+	t.move = t.move.duplicate()
+	t.move.damage += PACKAGE_GROWS
+	var foe := d.foe_of(who)
+	t.pos.y = maxf(t.pos.y, who.pos.y + 0.9)
+	throw_package(t, foe, clampf(foe.pos.x - t.pos.x, -14.0, 14.0), maxf((0.5 + t.tall * 0.22) * Exact.power(0.92, t.returns), 0.4))
+	Fx.name_package(t.node, "%s-r%d" % [PACKAGES[t.n][0], t.returns])
+	t.node.get_child(0).material_override.albedo_color = who.info.color.lerp(Color(0.6, 0.6, 0.6), 0.35)
+	if t.returns > 1:
+		d.say(who, "RALLY %d" % t.returns)
+
+# Frames until it reaches a fighter, for the CPU.
+static func package_time(t: Dictionary, f: Fighter) -> int:
+	var way: float = f.pos.x - t.pos.x
+	if way * t.vel.x < 0.0 and absf(way) > t.tall * 0.7 + Fighter.HALF_WIDTH:
+		return Fighter.NO_GLYPH
+	var side := maxf(absf(way) - Fighter.HALF_WIDTH - t.tall * 0.675, 0.0) / maxf(absf(t.vel.x), 1.0)
+	var high: float = t.pos.y - t.tall * 0.45 - f.pos.y - 1.6   # its bottom above the head
+	var down: float = (t.vel.y + sqrt(maxf(t.vel.y * t.vel.y + 40.0 * high, 0.0))) / 20.0 if high > 0.0 else 0.0
+	return maxi(int(maxf(side, down) * 60.0), t.rest)
+
 # Where a fighter's waiting ball or clone is, for the CPU.
 static func marker(d: Duel, f: Fighter) -> Vector2:
 	for t in d.things:
@@ -166,6 +266,9 @@ static func plan(me: Fighter, foe: Fighter, gap: float, toward: float, r: float)
 			if me.marker != Vector2.INF and (me.marker.x - me.pos.x) * me.facing > 0.0 and me.marker.distance_to(me.pos) < 1.7:
 				return {"light": true} if r < 0.7 else {}
 			if me.marker == Vector2.INF and gap > 1.6 and gap < 6.0 and r < 0.45:
+				return {"heavy": true, "y": 0.0}
+		"larry":
+			if gap > 1.6 and gap < 5.0 and r < 0.35 and foe.state != "attack":
 				return {"heavy": true, "y": 0.0}
 		"wilber":
 			if me.marker == Vector2.INF:

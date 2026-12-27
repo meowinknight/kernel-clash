@@ -59,6 +59,9 @@ const POSES := {
 	"slide_wind": {"lean": Vector3(-0.3, 0, 0), "drop": 0.15},
 	"slide": {"tilt": 1.35, "head": Vector3(-0.9, 0, 0), "ul": Vector3(0.8, -0.4, -0.6), "fl": Vector3(0.5, -0.4, -1), "ur": Vector3(-0.8, -0.4, -0.6), "fr": Vector3(-0.5, -0.4, -1)},
 	"meditate": {"lean": Vector3.ZERO, "head": Vector3(0.2, 0, 0), "ul": Vector3(0.6, -0.8, 0.3), "fl": Vector3(-0.75, 0.35, 0.7), "ur": Vector3(-0.6, -0.8, 0.3), "fr": Vector3(0.75, 0.35, 0.7)},
+	# hammering on a keyboard, one hand up and the other down
+	"type_l": {"lean": Vector3(0.22, 0, 0.05), "head": Vector3(0.3, 0, 0), "ul": Vector3(0.35, 0.1, 0.7), "fl": Vector3(-0.2, 0.9, 1), "ur": Vector3(-0.35, -0.9, 0.7), "fr": Vector3(0.15, -0.15, 1)},
+	"type_r": {"lean": Vector3(0.22, 0, -0.05), "head": Vector3(0.3, 0, 0), "ul": Vector3(0.35, -0.9, 0.7), "fl": Vector3(-0.15, -0.15, 1), "ur": Vector3(-0.35, 0.1, 0.7), "fr": Vector3(0.2, 0.9, 1)},
 	"summon": {"lean": Vector3(-0.25, 0, 0), "head": Vector3(-0.4, 0, 0), "ul": Vector3(0.4, 1, 0.2), "fl": Vector3(0.1, 1, 0.1), "ur": Vector3(-0.4, 1, 0.2), "fr": Vector3(-0.1, 1, 0.1), "sl": 1.25, "sr": 1.25},
 }
 
@@ -71,8 +74,12 @@ var now := BASE.duplicate()
 var flash := 0.0
 var overlay := StandardMaterial3D.new()
 var model: Node3D
+var outline: ShaderMaterial   # made when first needed
+var selected := false
+var cardboard := false             # flat, in Larry's paper world
 var pivot := Node3D.new()
 var foot := 0.0
+var paper: Paper              # instead of a model, for a fighter who is a drawing
 var ids := {}
 
 func setup(id: String) -> void:
@@ -81,6 +88,14 @@ func setup(id: String) -> void:
 	hover = data.hover
 	posture = data.get("posture", 0.0)
 	add_child(pivot)
+	if info.has("paper"):
+		paper = Paper.new()
+		model = paper
+		pivot.add_child(paper)
+		paper.build(info, data.height)
+		skel = paper.skel
+		pose("idle", 1.0, 0.0, 0.0)
+		return
 	model = load("res://characters/%s.glb" % id).instantiate()
 	pivot.add_child(model)
 	skel = model.find_child("Skeleton3D", true, false)
@@ -97,6 +112,51 @@ func setup(id: String) -> void:
 	model.scale = Vector3.ONE * data.height / (ext.y - ext.x)
 	foot = ext.x * model.scale.y
 	pose("idle", 1.0, 0.0, 0.0)
+
+# The orange line Blender draws around a selected object.
+func select(on: bool) -> void:
+	if on == selected:
+		return
+	selected = on
+	if paper:
+		paper.pick(on)
+	else:
+		draw_outline()
+
+# The white edge of a cardboard figure.
+func cut_out(on: bool) -> void:
+	if on == cardboard or paper:
+		return
+	cardboard = on
+	draw_outline()
+
+# One line around all of it, where it meets the background.
+func draw_outline() -> void:
+	if outline == null:
+		outline = ShaderMaterial.new()
+		outline.shader = preload("res://art/outline.gdshader")
+	outline.set_shader_parameter("color", Color(1, 0.5, 0.05) if selected else Color(0.95, 0.95, 0.95))
+	outline.set_shader_parameter("behind", 0.15 if cardboard else 1.0)
+	overlay.next_pass = outline if selected or cardboard else null
+
+# Colour the whole fighter right now, without waiting for the next pose.
+func cover(color: Color) -> void:
+	overlay.albedo_color = color
+	if paper:
+		for p in paper.paints:
+			p.set_shader_parameter("flash", color)
+
+# Between two poses, when not every frame gets one.
+func fade() -> void:
+	flash = move_toward(flash, 0.0, 0.08)
+	cover(Color(overlay.albedo_color, flash))
+
+func knows(id: String) -> bool:
+	return (Paper.POSES if paper else POSES).has(id)
+
+# How far to turn for a view from the front: a drawing has to be seen from the side.
+func view(turn: float) -> float:
+	return signf(turn) * 1.2 if paper else turn
 
 # Lowest and highest skinned vertex, so every model can be sized and stood on the ground.
 func measure() -> Vector2:
@@ -151,6 +211,11 @@ func limb(chain: Array, dirs: Array, size: float) -> void:
 		turned = turned * d
 
 func pose(id: String, speed: float, t: float, walk: float) -> void:
+	if paper:
+		flash = move_toward(flash, 0.0, 0.08)
+		overlay.albedo_color.a = flash
+		paper.pose(id, speed, t, walk, overlay.albedo_color)
+		return
 	var target: Dictionary = BASE.merged(POSES[id], true)
 	for k in now:
 		now[k] = lerp(now[k], target[k], speed)
