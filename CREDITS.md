@@ -1,5 +1,8 @@
 # Credits
 
+The code of Kernel Clash is Copyright (C) 2026 meowinknight, under the GNU General Public License, version 3 (see `LICENSE`).
+What is listed here was made by others and keeps its own license.
+
 Kernel Clash is an original game. Its characters are existing free-software mascots, using
 openly licensed models from SuperTuxKart (https://supertuxkart.net). It is not affiliated with
 SuperTuxKart or with the projects the mascots belong to.

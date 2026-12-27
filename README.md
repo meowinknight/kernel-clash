@@ -58,7 +58,7 @@ touch build/.gdignore
 ./godot --headless --export-release Windows build/kernel-clash-windows/kernel-clash.exe
 ```
 
-Each is the whole game in one file. When sharing one, add `README.md`, `CREDITS.md` and `licenses/`.
+Each is the whole game in one file. When sharing one, add `README.md`, `CREDITS.md`, `LICENSE` and `licenses/`.
 
 This needs Godot's export templates once: in the editor, *Editor > Manage Export Templates > Download*. Linux and
 Windows are set up; other systems need their own preset in `export_presets.cfg`.
@@ -574,4 +574,7 @@ not affiliated with SuperTuxKart or with the projects the mascots belong to.
 - [`CREDITS.md`](CREDITS.md) lists every song, and every model's authors and license. The models are mostly CC BY-SA 3.0,
   with one GPL and one public domain.
 - [`licenses/`](licenses) holds the full original notices.
-- **The code has no license yet.** Until one is chosen, nobody else has permission to reuse it.
+- **The code** is free software: Copyright (C) 2026 meowinknight, under the [GNU General Public License, version 3](LICENSE).
+  You may use, study, change and share it. If you share it, changed or not, pass on the source code under the same license.
+  It comes without any warranty.
+- **The characters, art and music** keep their own licenses, listed in `CREDITS.md`. The GPL for the code does not change them.
