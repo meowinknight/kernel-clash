@@ -209,6 +209,7 @@ func fixed(s: String) -> Callable:
 	return func(): return s
 
 func show_title() -> void:
+	updater.look_again(Updater.SOON)
 	online.close()
 	change("title")
 	sfx.song(Sfx.MENU_SONG)

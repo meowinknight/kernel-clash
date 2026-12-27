@@ -65,7 +65,7 @@ Windows are set up; other systems need their own preset in `export_presets.cfg`.
 
 ### Updates
 
-From 0.4.0 on the game updates itself. When it starts it asks GitHub for the newest release, and the version row in the title
+From 0.4.0 on the game updates itself. When it starts, and every few minutes while it runs, it asks GitHub for the newest release, and the version row in the title
 menu says what came of it. If there is a newer one, press that row to download it and once more to restart into it; closing the
 game instead installs it too. Without internet nothing happens, and the row can be pressed to look again. Nothing about you or
 the game is sent. For a release, `config/version` in `project.godot` has to be the same as its tag (`v0.4.0` for `0.4.0`), and

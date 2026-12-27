@@ -17,12 +17,17 @@ const GAME := {"Linux": "kernel-clash.x86_64", "Windows": "kernel-clash.exe"}   
 const STAGE := ".update"      # the folder for the new files
 const OLD := ".old"           # what is added to the name of the game it replaces
 const BIGGEST := 600000000    # bytes, unpacked
+const AGAIN := 300.0          # seconds until it looks again by itself; GitHub allows 60 an hour
+const AGAIN_OFFLINE := 60.0
+const SOON := 60.0            # the same when somebody comes back to the title menu
 
 var state := "idle"           # idle, checking, newest, offline, found, loading, unpacking, ready
 var found := {}               # {version, url, size, hash}
 var exe := OS.get_executable_path()   # asked now: once it is renamed the system gives the new name
 var request: HTTPRequest
 var thread: Thread
+var since := 0.0              # seconds since the last answer
+var looking := false          # an answer is on its way
 
 static func version() -> String:
 	return str(ProjectSettings.get_setting("application/config/version", "0"))
@@ -89,11 +94,19 @@ func ask(url: String, file := "") -> Array:
 	request = null
 	return answer
 
-func check() -> void:
-	turn("checking")
+# quiet: by itself while the game runs. The row only changes when there is something to say.
+func check(quiet := false) -> void:
+	if not quiet:
+		turn("checking")
+	if looking:   # the answer to that will do
+		return
+	looking = true
 	var answer := await ask(API)
+	looking = false
+	since = 0.0
 	if answer[0] != HTTPRequest.RESULT_SUCCESS or answer[1] != 200:
-		turn("offline")
+		if state != "newest":
+			turn("offline")
 		return
 	found = read(answer[3].get_string_from_utf8(), OS.get_name())
 	turn("found" if not found.is_empty() and newer(found.version, version()) else "newest")
@@ -140,7 +153,13 @@ func load_it() -> void:
 		clean(exe)
 	turn("found" if wrong != "" else "ready", wrong)
 
-func _process(_dt: float) -> void:
+func look_again(after: float) -> void:
+	if state in ["newest", "offline"] and since >= after and not looking and installed():
+		check(true)
+
+func _process(dt: float) -> void:
+	since += dt
+	look_again(AGAIN if state == "newest" else AGAIN_OFFLINE)
 	if state == "loading" and Engine.get_process_frames() % 15 == 0:
 		changed.emit()
 
