@@ -86,11 +86,10 @@ static func sheet(file: String, across: int, down: int, size: float) -> Sprite3D
 	return s
 
 # One lick of Konqi's fire. The pictures burn upwards, so they are turned to point forward.
-static func flame(parent: Node, from: Vector3, to: Vector3, order := 0) -> void:
+static func flame(parent: Node, from: Vector3, to: Vector3) -> void:
 	if not enabled:
 		return
 	var s := sheet("flame", 5, 5, 2.6)
-	s.render_priority = order
 	var first := randi() % 13
 	s.frame = first
 	parent.add_child(s)
@@ -379,6 +378,45 @@ static func burn(node: Node3D, vel: Vector2, age: int, heat: float) -> void:
 	s.frame = (age / 2) % 25
 	s.rotation.z = (Vector2(0, 0.6) - vel.normalized()).angle() - PI / 2 - node.rotation.z
 	s.scale = Vector3.ONE * lerpf(0.7, 1.05, heat)
-	if heat > 0.3 and age % 3 == 0:   # and leaves some behind
-		var at := node.position - Vector3(0, 0, 0.1)
-		flame(node.get_parent(), at, at + Vector3(-signf(vel.x) * 0.5, 0.5, 0), -3)
+	trail(node, vel, int(lerpf(7, 16, heat)))
+
+# A plain orange streak behind something that flies, wide at the front and fading out. Longest is in frames.
+static func trail(node: Node3D, vel: Vector2, longest: int) -> void:
+	var n: MeshInstance3D = node.get_node_or_null("Trail")
+	if n == null:
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		m.vertex_color_use_as_albedo = true
+		m.vertex_color_is_srgb = true
+		m.render_priority = -3   # behind the fire
+		n = MeshInstance3D.new()
+		n.name = "Trail"
+		n.mesh = ImmediateMesh.new()
+		n.material_override = m
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		n.top_level = true       # stays where it was drawn
+		n.set_meta("path", [])
+		node.add_child(n)
+		n.global_transform = Transform3D.IDENTITY
+	var path: Array = n.get_meta("path")
+	if n.get_meta("way", 0.0) != signf(vel.x):   # parried: a new one, the other way
+		path.clear()
+		n.set_meta("way", signf(vel.x))
+	path.push_front(node.global_position)
+	if path.size() > longest:
+		path.resize(longest)
+	var mesh: ImmediateMesh = n.mesh
+	mesh.clear_surfaces()
+	if path.size() < 2:
+		return
+	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	for i in path.size():
+		var left := 1.0 - i / float(path.size() - 1)
+		var along: Vector3 = path[maxi(i - 1, 0)] - path[mini(i + 1, path.size() - 1)]
+		var side := Vector3(-along.y, along.x, 0).normalized() * 0.24 * left
+		for k in [1, -1]:
+			mesh.surface_set_color(Color(1.0, 0.5, 0.1, 0.85 * left))
+			mesh.surface_add_vertex(path[i] + side * k - Vector3(0, 0, 0.1))
+	mesh.surface_end()
