@@ -172,7 +172,7 @@ Falling off the map costs 20 health. You drop back in, and can't be hit for 1.5 
   - **cat /dev/random.** Five characters that never stop changing circle Tux wherever he goes. Each press of special
     shoots one, for 7 damage. Getting hit loses those still circling. A parry doesn't destroy one: it changes sides and
     flies back, 15% faster (up to double speed) and 3 damage stronger, without a limit. That can be parried too, and so
-    on. Each needs its own press of block; holding it only blocks.
+    on. Each needs its own press of block; holding it only blocks. From the third parry on it burns, just for show.
 
 ### Gnu: Heavy
 

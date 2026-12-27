@@ -13,6 +13,7 @@ const BREACH_HIT := {"damage": 9, "stun": 36, "push": Vector2(0, 3), "no_meter":
 const GLYPH_HIT := {"damage": 7, "stun": 16, "push": Vector2(2, 1), "no_meter": true}
 const GLYPH_SPEED := 9.0
 const GLYPH_FASTEST := 18.0
+const GLYPH_BURNS := 3          # from this parry on it is on fire, only for show
 const GLYPH_GROWS := 3          # damage added by every parry, without a limit
 const PLEDGE_TIME := 300
 const BREACHES := 3             # violations before the pledge is over
@@ -530,6 +531,8 @@ static func step_thing(d: Duel, t: Dictionary, foe: Fighter) -> void:
 			t.node.position = Vector3(t.pos.x, t.pos.y, deep)
 			t.node.scale = Vector3.ONE * (0.75 if t.held else 1.0 + minf(t.returns * 0.08, 0.5))
 			t.node.rotation.z = 0.0 if t.held else sin(t.age * 0.35) * 0.3
+			if t.returns >= GLYPH_BURNS and t.life > 0:
+				Fx.burn(t.node, t.vel, t.age, minf((t.returns - GLYPH_BURNS) / 6.0, 1.0))
 		"line":
 			t.age += 1
 			if t.age == LINE_DELAY:

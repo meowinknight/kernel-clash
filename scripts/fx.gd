@@ -86,10 +86,11 @@ static func sheet(file: String, across: int, down: int, size: float) -> Sprite3D
 	return s
 
 # One lick of Konqi's fire. The pictures burn upwards, so they are turned to point forward.
-static func flame(parent: Node, from: Vector3, to: Vector3) -> void:
+static func flame(parent: Node, from: Vector3, to: Vector3, order := 0) -> void:
 	if not enabled:
 		return
 	var s := sheet("flame", 5, 5, 2.6)
+	s.render_priority = order
 	var first := randi() % 13
 	s.frame = first
 	parent.add_child(s)
@@ -362,3 +363,22 @@ static func glyph(text: String, color: Color) -> Node3D:
 static func tint_glyph(l: Label3D, color: Color) -> void:
 	l.modulate = color.lerp(Color.WHITE, 0.25)
 	l.outline_modulate = color.darkened(0.8)
+
+# Sets it on fire, with the flames blown back by its flight. Call it every frame; heat goes from 0 to 1.
+static func burn(node: Node3D, vel: Vector2, age: int, heat: float) -> void:
+	if not enabled:
+		return
+	var s: Sprite3D = node.get_node_or_null("Fire")
+	if s == null:
+		s = sheet("flame", 5, 5, 2.6)
+		s.name = "Fire"
+		s.offset = Vector2(0, 22)   # the hottest part sits on the character
+		s.position.z = -0.05
+		s.render_priority = -2      # behind the text and its outline
+		node.add_child(s)
+	s.frame = (age / 2) % 25
+	s.rotation.z = (Vector2(0, 0.6) - vel.normalized()).angle() - PI / 2 - node.rotation.z
+	s.scale = Vector3.ONE * lerpf(0.7, 1.05, heat)
+	if heat > 0.3 and age % 3 == 0:   # and leaves some behind
+		var at := node.position - Vector3(0, 0, 0.1)
+		flame(node.get_parent(), at, at + Vector3(-signf(vel.x) * 0.5, 0.5, 0), -3)
