@@ -24,7 +24,7 @@ static func box(on: Control, r: Rect2, fill: Color, line := Color.TRANSPARENT, r
 		boxes[id] = s
 	on.draw_style_box(boxes[id], r)
 
-static func draw(on: Control, at: Vector2, who: String, done: float) -> void:
+static func draw(on: Control, at: Vector2, who: String, done: float, ends := false) -> void:
 	var p := func(x: float, y: float) -> Vector2: return at + Vector2(x, y) * K
 	var r := func(x: float, y: float, w: float, h: float) -> Rect2: return Rect2(at + Vector2(x, y) * K, Vector2(w, h) * K)
 	var say := func(x: float, y: float, text: String, color := INK, points := FONT):
@@ -58,16 +58,16 @@ static func draw(on: Control, at: Vector2, who: String, done: float) -> void:
 	say.call(44, 444, "Executable: %s PID: 4230 Signal: Segmentation fault (11) Time: %02d/%02d/%02d %02d:%02d:%02d" % [who.to_lower(), now.month, now.day, now.year % 100, now.hour, now.minute, now.second])
 	bug(on, p)
 	# Buttons
-	var over := done > 0.8
+	var over := done > 0.8 and not ends
 	for b in [[270, 230, "Report Bug", Color(0.35, 0.36, 0.37)], [512, 180, "Debug", Color(0.25, 0.5, 0.85)], [704, 354, "Restart Application", Color(0.1, 0.6, 0.9)], [1070, 192, "Close", Color(0.85, 0.27, 0.32)]]:
 		var restart: bool = b[2] == "Restart Application"
 		var last: bool = b[2] == "Close"
-		box(on, r.call(b[0], 480, b[1], 62), BLUE if last else (Color(0.8, 0.9, 0.96) if restart and over else Color(0.91, 0.915, 0.92)), BLUE.darkened(0.15) if last or (restart and over) else EDGE)
+		box(on, r.call(b[0], 480, b[1], 62), (BLUE.lightened(0.25) if ends and done > 0.8 else BLUE) if last else (Color(0.8, 0.9, 0.96) if restart and over else Color(0.91, 0.915, 0.92)), BLUE.darkened(0.15) if last or (restart and over) else EDGE)
 		on.draw_circle(p.call(b[0] + 32, 511), 13 * K, b[3], true, -1, true)
 		say.call(b[0] + 56, 522, b[2], Color.WHITE if last else INK)
 	# The pointer
 	var way := smoothstep(0.15, 0.85, done)
-	var tip: Vector2 = p.call(lerpf(PATH[0].x, PATH[1].x, way), lerpf(PATH[0].y, PATH[1].y, way))
+	var tip: Vector2 = p.call(lerpf(PATH[0].x, 1180.0 if ends else PATH[1].x, way), lerpf(PATH[0].y, PATH[1].y, way))
 	var arrow := PackedVector2Array([Vector2(0, 0), Vector2(0, 15), Vector2(3.6, 11.8), Vector2(6, 16.5), Vector2(8.4, 15.4), Vector2(6.2, 10.8), Vector2(11, 10.6)])
 	for n in arrow.size():
 		arrow[n] += tip

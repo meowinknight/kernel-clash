@@ -14,6 +14,7 @@ const PAGE := "https://github.com/" + REPO + "/releases/latest"
 const HEADERS := ["User-Agent: KernelClash", "Accept: application/vnd.github+json"]
 const PACKED := {"Linux": "kernel-clash-linux.tar.gz", "Windows": "kernel-clash-windows.zip"}
 const GAME := {"Linux": "kernel-clash.x86_64", "Windows": "kernel-clash.exe"}   # in there
+const BY_HAND := ["Android", "FreeBSD", "OpenBSD", "NetBSD", "DragonFly", "BSD"]   # it only says that there is something new
 const STAGE := ".update"      # the folder for the new files
 const OLD := ".old"           # what is added to the name of the game it replaces
 const BIGGEST := 600000000    # bytes, unpacked
@@ -46,7 +47,11 @@ static func newer(a: String, b: String) -> bool:
 func _ready() -> void:
 	if installed():
 		clean(exe)
+	if installed() or by_hand():
 		check()
+
+static func by_hand() -> bool:
+	return OS.get_name() in BY_HAND
 
 # False when it runs from the source code: then there is nothing here that could be replaced.
 func installed() -> bool:
@@ -146,7 +151,10 @@ func check(quiet := false) -> void:
 	since = 0.0
 	if state not in ["idle", "checking", "newest", "offline", "found"]:
 		return   # an update is being installed already
-	if known:
+	if by_hand() and there != "":   # the page is all that is needed
+		found = {"version": there, "url": "", "size": 0, "hash": ""} if newer(there, version()) else {}
+		turn("found" if newer(there, version()) else "newest")
+	elif known:
 		turn("found" if newer(there, version()) else "newest")
 	elif answer[0] == HTTPRequest.RESULT_SUCCESS and answer[1] == 200:
 		var got := read(answer[3].get_string_from_utf8(), OS.get_name())
@@ -215,7 +223,7 @@ func load_it() -> void:
 	turn("found" if wrong != "" else "ready", wrong)
 
 func look_again(after: float) -> void:
-	if state in ["newest", "offline", "found"] and since >= after and not looking and installed():
+	if state in ["newest", "offline", "found"] and since >= after and not looking and (installed() or by_hand()):
 		check(true)
 
 func _process(dt: float) -> void:

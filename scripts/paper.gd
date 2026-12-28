@@ -189,6 +189,13 @@ func fold_plane(height: float, spots := Color(0.012, 0.012, 0.012)) -> void:
 		line.basis = Basis.looking_at(e[1] - e[0], Vector3.UP if absf((e[1] - e[0]).normalized().y) < 0.9 else Vector3.RIGHT)
 	plane.position.y = height * 0.5
 
+func knows(id: String) -> bool:
+	return POSES.has(id)
+
+# Too long for some places in the menus?
+func long() -> bool:
+	return true
+
 func pick(on: bool) -> void:
 	for p in paints:
 		p.set_shader_parameter("picked", on)

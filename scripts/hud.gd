@@ -17,6 +17,7 @@ func setup(d: Duel, faces: Dictionary) -> void:
 	duel = d
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	overlay.duel = d
+	overlay.faces = faces
 	add_child(overlay)   # first, so the health bars stay readable
 	for i in 2:
 		var left := i == 0
@@ -63,7 +64,7 @@ func draw_bar(bar: Control, i: int) -> void:
 	var g := w * 0.5 * f.guard / Fighter.MAX_GUARD
 	rect(bar, w * 0.5 if i == 0 else 0.0, 35, w * 0.5, 6, Color(Ui.INK, 0.8))
 	rect(bar, w - g if i == 0 else 0.0, 35, g, 6, Color(0.6, 0.85, 1))
-	var ready: float = 1.0 - float(f.cooldown) / f.info.special.cooldown
+	var ready: float = 1.0 - float(f.cooldown) / f.special().cooldown
 	var s := w * 0.5 * clampf(ready, 0, 1)
 	rect(bar, w * 0.5 if i == 0 else 0.0, 45, w * 0.5, 8, Color(Ui.INK, 0.8))
 	rect(bar, w - s if i == 0 else 0.0, 45, s, 8, Color.WHITE if ready >= 1.0 else Color(0.55, 0.55, 0.55))
@@ -78,6 +79,12 @@ func draw_bar(bar: Control, i: int) -> void:
 
 func refresh() -> void:
 	overlay.queue_redraw()
+	# After the last knock-out only what it left on the screen, and the menu.
+	var over := duel.finished()
+	var bare := over != null and (duel.phase == "match" or over.id == "puffy" and duel.since_ko() > Fighter.LEAK_GONE + 4 or over.id == "tux" and duel.since_ko() > Fighter.PANIC_AT + 4)
+	for c in get_children():
+		if c != overlay:
+			c.visible = not bare
 	for i in 2:
 		var hp: float = duel.fighters[i].hp
 		trails[i] = hp if hp > trails[i] else move_toward(trails[i], hp, 0.6 if duel.fighters[i].state != "hit" else 0.0)

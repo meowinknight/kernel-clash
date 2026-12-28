@@ -6,6 +6,7 @@ var env := Environment.new()
 var back := CanvasLayer.new()
 var tty := Tty.new()
 var boot := BootLog.new()
+var sun: DirectionalLight3D
 var slab: MeshInstance3D     # stands in for the map in the menus
 var island := Node3D.new()   # fighters are added here, so they move with the platform
 
@@ -18,7 +19,7 @@ func _ready() -> void:
 	env.ambient_light_energy = 0.55
 	we.environment = env
 	add_child(we)
-	var sun := DirectionalLight3D.new()
+	sun = DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-50, 30, 0)
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 32
@@ -50,6 +51,12 @@ func show_arena(arena: Arena) -> void:
 		tty.advance(0.0)
 		if not arena.line.is_connected(tty.add_event):   # a map can come back
 			arena.line.connect(tty.add_event)
+
+# Xue's Shadow: 0 is a normal day, 1 almost night.
+func darken(k: float) -> void:
+	sun.light_energy = lerpf(1.0, 0.1, k)
+	env.ambient_light_energy = lerpf(0.55, 0.12, k)
+	env.background_energy_multiplier = lerpf(1.0, 0.25, k)
 
 # While Xue is away the background is TTY3; progress is -1 when nobody is.
 func show_boot(progress: float) -> void:

@@ -4,8 +4,8 @@ class_name Lockstep
 # them time to arrive on the other side; it grows when that is not enough. Every packet repeats all inputs that were not confirmed
 # yet, so a lost packet does no harm.
 
-const SIZE := 5              # bytes per input
-const BUTTONS := ["block", "jump", "light", "heavy", "special", "normal", "dash", "hold"]
+const SIZE := 6              # bytes per input
+const BUTTONS := ["block", "jump", "light", "heavy", "special", "normal", "dash", "hold", "hold_heavy"]
 const MOST := 60             # inputs in one packet
 const CHECK := 30            # frames between comparisons of the two games
 const LONGEST := 12          # most frames of delay
@@ -51,13 +51,13 @@ static func pack(cmd: Dictionary) -> PackedByteArray:
 	out.encode_s8(3, roundi(clampf(aim.y, -1, 1) * 127))
 	for i in BUTTONS.size():
 		if cmd.get(BUTTONS[i], false):
-			out[4] |= 1 << i
+			out[4 + i / 8] |= 1 << (i % 8)
 	return out
 
 static func unpack(b: PackedByteArray) -> Dictionary:
 	var cmd := {"x": b.decode_s8(0) / 127.0, "y": b.decode_s8(1) / 127.0, "aim": Vector2(b.decode_s8(2) / 127.0, b.decode_s8(3) / 127.0)}
 	for i in BUTTONS.size():
-		cmd[BUTTONS[i]] = b[4] & (1 << i) != 0
+		cmd[BUTTONS[i]] = b[4 + i / 8] & (1 << (i % 8)) != 0
 	return cmd
 
 # Call once per frame. Reads the player's input when one is needed, and returns both players'

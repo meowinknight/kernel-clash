@@ -3,8 +3,8 @@ extends Node3D
 
 const LEVELS := ["Easy", "Normal", "Hard"]
 const MAPS := Maps.NAMES + ["Random"]
-const CARD := 113
-const CARD_LEFT := -619
+const CARD := 105
+const CARD_LEFT := -627
 
 var stage := Stage.new()
 var cam := Camera3D.new()
@@ -22,6 +22,7 @@ var map := 0
 var items := []         # current menu: [label, text callable, action callable, adjust callable]
 var cursor := 0
 var paused := false
+var touch: Touch         # only on a phone
 var pickups := false
 var ladder := []        # arcade: opponents left, the current one first
 var beaten := 0
@@ -69,6 +70,13 @@ func _ready() -> void:
 	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	fade.z_index = 10
 	layer.add_child(fade)
+	if Touch.wanted():
+		var over_all := CanvasLayer.new()
+		over_all.layer = 50
+		add_child(over_all)
+		touch = Touch.new()
+		touch.app = self
+		over_all.add_child(touch)
 	for id in Roster.ORDER:
 		faces[id] = portrait(id)
 	show_title()
@@ -99,6 +107,9 @@ func portrait(id: String) -> Texture2D:
 	if rig.paper:   # all of the head, with the horns
 		c.size = 1.3
 		c.position = Vector3(at.x + 0.12, 1.12, 5)
+		if not rig.paper.long():
+			c.size = 1.2
+			c.position = Vector3(at.x, at.y + rig.paper.body.position.y - 0.02, 5)
 	v.add_child(c)
 	var we := WorldEnvironment.new()
 	we.environment = Environment.new()
@@ -125,6 +136,7 @@ func change(to: String) -> void:
 		duel = null
 	stage.show_arena(null)
 	stage.show_boot(-1.0)
+	stage.darken(0.0)
 	hud = null
 	for i in 2:
 		if models[i]:
@@ -148,7 +160,7 @@ func stand(i: int, id: String, x: float, turn: float) -> void:
 	add_child(r)
 	r.setup(id)
 	r.set_meta("id", id)
-	r.position.x = x * (0.72 if r.paper else 1.0)   # he is long, and there is text next to him
+	r.position.x = x * (0.72 if r.paper and r.paper.long() else 1.0)   # he is long, and there is text next to him
 	r.rotation.y = r.view(turn)
 	models[i] = r
 
@@ -401,7 +413,7 @@ func paint_select() -> void:
 			tags[1].text = ""
 			continue
 		var choice: int = ult_picks[i] % d.ults.size()
-		infos[i].text = "%s  %s%s\n%s\n\n%sSpecial: %s\n%s\n\nUltimate: %s\n%s" % [full, d.name, "  ✓" if locked[i] else "", d["class"], "Heavy: %s\n%s\n\n" % [d.skill_name, d.skill_about] if d.has("skill") else "", d.special_name, d.about, d.ults[choice][0], d.ults[choice][1]]
+		infos[i].text = "%s  %s%s\n%s\n\n%sSpecial: %s\n%s\n\nUltimate: %s\n%s" % [full, d.name, "  ✓" if locked[i] else "", d["class"], "Heavy: %s\n%s\n\n" % [d.skill_name, d.skill_about] if d.has("skill_name") else "", d.special_name, d.about, d.ults[choice][0], d.ults[choice][1]]
 		if d.ults.size() > 1:
 			infos[i].text += "\n(%d of %d, up/down to change)" % [choice + 1, d.ults.size()]
 		var together: bool = picks[0] == picks[1]
@@ -516,8 +528,10 @@ func start_match(shared := {}) -> void:
 	ui.add_child(hud)
 	hud.setup(duel, faces)
 	hud.overlay.alone = [mode != "versus", false] if mode != "online" else [hud.you == 0, hud.you == 1]
+	for i in 2:
+		duel.fighters[i].alone = hud.overlay.alone[i]
 	if mode == "training":
-		toast("Pause to change what the dummy does" + (".  View button: all bars and sudo" if controls[0].pad() >= 0 else ""), 124)
+		toast("Pause to change what the dummy does" + (".  View button: all bars and sudo, twice: K.O." if controls[0].pad() >= 0 else ""), 124)
 	if hud.you == 1:   # you always use the first controls
 		duel.glyphs.reverse()
 
@@ -534,8 +548,11 @@ func open_pause(title: String) -> void:
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	pause_ui.add_child(shade)
 	Ui.label(pause_ui, title, 80, Rect2(-500, 170, 1000, 110))
+	# Not over what the last knock-out left there: above it, where the bars were. Puffy's screen has room below.
+	var last := duel.finished() if title == "" else null
+	var y := 80.0 if last and last.id not in ["puffy", "tux"] else 430.0 if last and last.id == "tux" else 380.0
 	if mode == "online":
-		menu(pause_ui, online.after_menu() if title == "" else online.fight_menu(), 380, -200, Vector2(0.5, 0))
+		menu(pause_ui, online.after_menu() if title == "" else online.fight_menu(), y, -200, Vector2(0.5, 0))
 		return
 	if mode == "arcade" and title == "":
 		var won: bool = duel.wins[0] > duel.wins[1]
@@ -543,9 +560,9 @@ func open_pause(title: String) -> void:
 			beaten += 1
 			ladder.pop_front()
 		var over := won and ladder.is_empty()
-		Ui.label(pause_ui, "Arcade cleared! All %d beaten" % beaten if over else "Beaten: %d of %d" % [beaten, Roster.ORDER.size() - 1], 30, Rect2(-400, 326, 800, 44))
+		Ui.label(pause_ui, "Arcade cleared! All %d beaten" % beaten if over else "Beaten: %d of %d" % [beaten, Roster.ORDER.size() - 1], 30, Rect2(-400, y - 54, 800, 44))
 		var go := [fixed("Play again"), start_arcade] if over else ([fixed("Next: " + Roster.DATA[Roster.ORDER[ladder[0]]].name), next_opponent] if won else [fixed("Try again"), next_opponent])
-		menu(pause_ui, [go, [fixed("Main menu"), show_title]], 380, -200, Vector2(0.5, 0))
+		menu(pause_ui, [go, [fixed("Main menu"), show_title]], y, -200, Vector2(0.5, 0))
 		return
 	if mode == "tutorial":
 		menu(pause_ui, tutorial.pause_menu(), 340, -200, Vector2(0.5, 0))
@@ -555,9 +572,9 @@ func open_pause(title: String) -> void:
 	if title != "":
 		rows.insert(1, [fixed("Options"), pause_options])
 	if mode == "training":
-		menu(pause_ui, rows.slice(0, 1) + dummy.options() + rows.slice(1), 300, -260, Vector2(0.5, 0), 520)
+		menu(pause_ui, rows.slice(0, 1) + dummy.options() + rows.slice(1), minf(y, 300), -260, Vector2(0.5, 0), 520)
 		return
-	menu(pause_ui, rows, 380, -200, Vector2(0.5, 0))
+	menu(pause_ui, rows, y, -200, Vector2(0.5, 0))
 
 # The options over a paused fight, on a darker background and without the menu below.
 func pause_options() -> void:
@@ -605,11 +622,22 @@ func run_fight() -> void:
 	if duel.phase == "match" and duel.phase_frame > 50:
 		open_pause("")
 
+const DOUBLE_CLICK := 20   # frames
+var view_wait := 0
+
 # The View button of a gamepad (the small one on the left, - on others) fills everything player 1 has.
+# Twice in a row it knocks them out on the spot.
 func training_button() -> void:
 	var p: int = controls[0].pad()
 	var down := p >= 0 and Input.is_joy_button_pressed(p, JOY_BUTTON_BACK)
+	view_wait = maxi(view_wait - 1, 0)
 	if down and not view_held and duel.phase == "fight" and duel.fighters[0].state != "ko":
+		if view_wait > 0:
+			view_wait = 0
+			view_held = true
+			duel.drop_dead(duel.fighters[0])
+			return
+		view_wait = DOUBLE_CLICK
 		if duel.arena.thirds_left() <= 1:   # Wilber has used up the map
 			duel.arena.uncrop()
 		duel.back_home()
@@ -664,6 +692,7 @@ func present(dt: float) -> void:
 		if not paused or mode == "online":
 			duel.present()
 			stage.show_boot(duel.boot)
+			stage.darken(duel.dim)
 			if stage.tty.arena:
 				stage.tty.advance(dt)
 		hud.refresh()
@@ -676,7 +705,7 @@ func present(dt: float) -> void:
 			var w: Fighter = duel.fighters[0 if duel.fighters[0].hp > duel.fighters[1].hp else 1]
 			goal = Vector3(clampf(w.pos.x, -5, 5), maxf(w.pos.y, 0) + 1.6, 6.0)
 			var gone: Fighter = duel.foe_of(w)
-			if duel.phase == "over" and gone == duel.lost() and not gone.flung and gone.pos.y > -3.0:   # but first watch the other one dump core
+			if (duel.phase == "over" or duel.finished()) and gone == duel.lost() and not gone.flung and gone.pos.y > -3.0:   # but first watch the other one dump core
 				goal = Vector3(clampf(gone.pos.x, -7, 7), maxf(gone.pos.y, 0) + 2.4, 9.0)
 			elif gone.flung and duel.phase == "over":   # or leave
 				goal = Vector3(clampf(gone.pos.x, -9, 9), clampf(gone.pos.y, -1.5, 5) + 1.4, 10.0)

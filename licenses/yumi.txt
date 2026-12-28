@@ -1,0 +1,9 @@
+Yumi, the robot of UBports
+Artist: Marius Gripsgard
+Source: yumi.svg. "The mascot is licensed CC-BY-SA by Marius Gripsgard", according to https://forums.ubports.com/post/19260
+
+This asset is licensed under the terms of a Creative Commons Attribution-ShareAlike license:
+https://creativecommons.org/licenses/by-sa/4.0/
+
+Changes for Kernel Clash: converted to plain shapes that move, the Ubuntu logo on the chest replaced by a power symbol, the
+face redrawn as a display. The changed shapes (characters/characters.json, "yumi") are under the same license.

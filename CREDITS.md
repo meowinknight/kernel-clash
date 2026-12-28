@@ -30,6 +30,11 @@ under CC BY-SA 2.5 (https://creativecommons.org/licenses/by-sa/2.5/). Changes: c
 in, and converted to pictures that also hold the distance to the edge. These are under CC BY-SA 2.5 too. Gentoo is a trademark
 of the Gentoo Foundation, Inc. and Förderverein Gentoo e.V.; this game is not affiliated with them.
 
+Yumi (UBports) is a drawing too: the shapes under `yumi` in `characters/characters.json` are made from `yumi.svg` by Marius
+Gripsgard, under CC BY-SA (https://forums.ubports.com/post/19260). Changes: converted to plain shapes that move, the logo on the
+chest replaced by a power symbol, and the face redrawn as a display. These shapes are under CC BY-SA too. This game is not
+affiliated with the UBports Foundation or Canonical.
+
 License texts: https://creativecommons.org/licenses/by-sa/3.0/,
 https://www.gnu.org/licenses/gpl-3.0.html
 

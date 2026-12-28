@@ -150,6 +150,7 @@ func human() -> Dictionary:
 		var down := key(mine[k]) or on_pad(p, k)
 		cmd[k] = down and not held.get(k, false)
 		held[k] = down
+	cmd.hold_heavy = held.heavy   # Tux keeps bouncing
 	cmd.hold = held.special or held.normal   # Larry compiles as long as it is down
 	return cmd
 
@@ -173,10 +174,28 @@ func menu() -> Dictionary:
 	menu_held = now
 	return fresh
 
+var followed := -1
 var deaf := false    # someone is typing: ignore the keyboard
 var split := false   # true while two people share the keyboard in a menu
 
 func cpu(me: Fighter, foe: Fighter, danger := []) -> Dictionary:
+	if foe.alpha == 0 or foe.glimpse > 0:
+		last_seen = foe.pos
+		return look(me, foe, danger)
+	# Nobody can see Wilber: it goes for his clone, or where he was last.
+	var real := [foe.pos, foe.state, foe.vel]
+	foe.pos = foe.marker if foe.marker != Vector2.INF else last_seen
+	foe.state = "free"
+	foe.vel = Vector2.ZERO
+	var out := look(me, foe, danger)
+	foe.pos = real[0]
+	foe.state = real[1]
+	foe.vel = real[2]
+	return out
+
+var last_seen := Vector2.ZERO
+
+func look(me: Fighter, foe: Fighter, danger: Array) -> Dictionary:
 	var cmd := walk(me, foe, think(me, foe, danger))
 	if me.pledge > 0 and me.grounded and rng.randf() > [0.2, 0.08, 0.03][level]:   # mostly remembers the pledge
 		for k in ["jump", "heavy", "special", "normal", "dash"]:
@@ -186,7 +205,7 @@ func cpu(me: Fighter, foe: Fighter, danger := []) -> Dictionary:
 			cmd.erase(k)
 	if not me.removed.is_empty():   # works with what is left
 		for k in ["light", "heavy"]:
-			if k in me.removed and cmd.get(k, false) and me.state != "ult" and me.locks == 0:
+			if k in me.removed and cmd.get(k, false) and me.state != "ult" and me.locks == 0 and me.asking == "":
 				cmd.erase(k)
 				cmd["heavy" if k == "light" else "light"] = true
 		for k in ["dash", "block"]:
@@ -209,7 +228,7 @@ func misled(me: Fighter, cmd: Dictionary) -> Dictionary:
 
 # Fit a command to the map: stop at edges, hop gaps and walls, follow the foe up and down.
 func walk(me: Fighter, foe: Fighter, cmd: Dictionary) -> Dictionary:
-	if me.state != "free" or me.depth != 0.0 or me.locks > 0:
+	if me.state != "free" or me.depth != 0.0 or me.locks > 0 or me.asking != "":
 		return cmd
 	var map := me.arena
 	var up := foe.pos.y - me.pos.y
@@ -259,11 +278,28 @@ func think(me: Fighter, foe: Fighter, danger: Array) -> Dictionary:
 	var lv: Array = LEVELS[0 if blind else level]
 	if me.locks > 0:
 		return {"light": rng.randf() < lv[3]}
+	if me.asking != "":   # types the password, now and then a wrong one
+		if rng.randf() > [0.05, 0.09, 0.15][level]:
+			return {}
+		return {me.password[me.typed] if rng.randf() > 0.06 else Fighter.WALLET_KEYS[rng.randi() % 5]: true}
+	if me.stolen > 0 and me.stolen < Duel.STOLEN - [22, 15, 9][level] and me.state == "free":   # looks behind
+		return {"x": signf(foe.pos.x - me.pos.x)}
+	if me.state == "attack" and me.move.get("act", "") == "blink":   # waits behind them for a moment
+		return {"hold": rng.randf() > 0.06}
 	if me.can_evade() and (me.combo >= 2 or me.state == "dizzy") and rng.randf() < [0.01, 0.03, 0.06][level]:
 		return {"dash": true, "x": -signf(me.pos.x) if absf(me.pos.x) > 3.0 else 0.0}
+	if me.grounded and me.floor in me.boards and me.state == "free" and me.arena.top_at(me.pos.x, me.pos.y) == Arena.NONE:
+		return {"x": signf(me.arena.nearest(me.pos).x - me.pos.x), "jump": true}
+	for s in me.boards:   # over a cube that is in the way
+		if s.kind == "block" and me.grounded and me.state == "free" and me.pos.y < s.top and signf(s.mid() - me.pos.x) == signf(foe.pos.x - me.pos.x) and absf(s.mid() - me.pos.x) < 1.5 and absf(foe.pos.x - me.pos.x) > absf(s.mid() - me.pos.x):
+			return {"x": signf(s.mid() - me.pos.x), "jump": true}
+		if s.kind == "block" and not me.grounded and me.pos.y < s.top + 0.5 and me.state == "free" and absf(s.mid() - me.pos.x) < 1.6:
+			return {"x": signf(foe.pos.x - me.pos.x), "jump": me.vel.y < 0.0 and me.air_jump}
 	# Getting back to a floor beats everything else.
 	if me.depth == 0.0 and not me.grounded and me.arena.top_at(me.pos.x, me.pos.y) == Arena.NONE:
 		var goal := me.arena.nearest(me.pos + Vector2(me.vel.x * 0.3, 0))
+		if me.id == "kiki" and me.vel.y < -2.0 and not me.air_jump and not me.drawn and "heavy" not in me.removed:   # paints herself something to stand on
+			return {"x": signf(goal.x - me.pos.x), "y": 0.0, "heavy": true}
 		if me.vel.y < -1.0 and not me.air_jump and me.charges > 0 and me.info.skill.has("fly"):
 			return {"x": signf(goal.x - me.pos.x), "y": 1.0, "heavy": true}
 		return {"x": signf(goal.x - me.pos.x), "jump": me.vel.y < -1.0 and me.air_jump}
@@ -289,13 +325,38 @@ func think(me: Fighter, foe: Fighter, danger: Array) -> Dictionary:
 		if me.built <= 1:
 			cook = rng.randi_range(0, [50, 90, 130][level])
 		return {"hold": me.built < cook and not (gap < 2.4 and foe.state in ["free", "dash", "attack"] and rng.randf() < [0.02, 0.08, 0.2][level])}
+	if me.state == "attack" and me.move.has("pinball"):
+		if me.built <= 1:
+			cook = rng.randi_range(5, Fighter.BIGGEST)
+		var under := me.arena.top_at(me.pos.x + me.vel.x * 0.35, me.pos.y) != Arena.NONE
+		return {"hold": me.built < cook, "x": toward if under else signf(me.arena.nearest(me.pos).x - me.pos.x)}
+	if me.fish == 1 and me.grounded and rng.randf() < [0.05, 0.12, 0.25][level]:   # over the low ones
+		return {"jump": true, "x": toward * 0.5}
+	if me.fish == 2 and me.grounded and rng.randf() < [0.3, 0.7, 0.95][level]:   # and not into the high ones
+		return {"light": gap < 1.4}
+	if foe.spiky() and gap < 2.6:   # not with bare hands
+		return {"block": true, "no_parry": true} if foe.frame > foe.move.startup else {"x": -toward}
+	if foe.buried > 0 and gap < 2.5 and rng.randf() < [0.03, 0.08, 0.2][level]:   # off the bump
+		return {"jump": true, "x": -toward}
+	if me.state == "attack" and me.move.has("breath"):
+		if me.built <= 1:
+			cook = rng.randi_range([30, 45, 60][level], [140, 122, 112][level])   # an easy one burns himself now and then
+		var far := foe.pos - me.pos
+		return {"hold": me.built < cook and absf(far.x) < 3.8 and signf(far.x) == me.facing, "y": clampf(far.y / maxf(absf(far.x), 0.5) * 1.3, -1.0, 1.0)}
+	if me.state == "attack" and me.move.has("nice") and me.frame <= me.move.startup:
+		if me.built <= 1:
+			cook = rng.randi_range(0, 45) if gap > 2.6 else 0
+		return {"hold": me.built < cook and gap > 2.0}
 	# Follow a landed hit with something stronger.
 	if me.state == "attack" and me.connected and me.move.has("jump_cancel") and rng.randf() < 0.08 + level * 0.06:
 		return {"jump": true}
 	if me.state == "attack" and me.connected and me.move.has("tier") and me.move.tier < 3:
+		if me.swings != followed:   # decide anew for each hit of a chain
+			followed = me.swings
+			follow = ""
 		if follow == "":
 			var r := rng.randf()
-			follow = "none" if r > 0.3 + level * 0.25 else ("heavy" if me.move.tier == 1 else "special")
+			follow = "light" if me.move.has("link") and r < 0.35 + level * 0.2 else "none" if r > 0.3 + level * 0.25 else ("heavy" if me.move.tier == 1 else "special")
 		return {follow: true} if follow != "none" else {}
 	follow = ""
 	# Character missiles can be parried back and forth. Decide once for each, then press block just in time.
@@ -336,7 +397,9 @@ func think(me: Fighter, foe: Fighter, danger: Array) -> Dictionary:
 			var away := signf(me.pos.x - x) if absf(me.pos.x - x) > 0.05 else -signf(me.pos.x)
 			plan = {"x": away, "dash": r < 0.5}
 			return plan
-	if me.incoming and r < lv[2] + 0.15:
+	if me.id == "konqi" and me.incoming and me.grounded and r < 0.4:   # back to where it came from
+		plan = {"heavy": true, "y": 0.0}
+	elif me.incoming and r < lv[2] + 0.15:
 		plan = {"block": true}
 		plan_left = 18
 	elif (foe.state == "ult" and not foe.hidden and foe.depth == 0.0) or foe.locks > 0:   # punish openings
@@ -364,14 +427,16 @@ func think(me: Fighter, foe: Fighter, danger: Array) -> Dictionary:
 func wants_special(me: Fighter, foe: Fighter, gap: float) -> bool:
 	if "special" in me.removed:
 		return false
-	match me.id:
-		"gnu": return gap > 1.8
-		"konqi": return gap < 2.8 and foe.pos.y < 1.0
+	match me.lent if me.lent_left > 0 else me.id:
+		"gnu": return gap > 1.8 and me.tools == 0
+		"konqi": return gap < 2.8 and foe.pos.y - me.pos.y < 2.0
 		"tux": return gap < 4.5 and gap > 1.0
-		"wilber": return me.past.size() > 100 and me.past[0][1] - me.hp >= 15
-		"suzanne": return foe.grounded
+		"wilber": return me.redo_left > 0 and foe.pos.distance_to(me.redo_to) < 1.4 or me.redo_left == 0 and me.past.size() > 100 and me.past[0][1] - me.hp >= 15
+		"suzanne": return foe.grounded and me.cubed == Vector2.INF
 		"xue": return gap > 1.8
 		"larry": return gap > 2.6
-		"puffy", "emule": return gap < 1.7
+		"puffy": return gap < 5.0
+		"emule": return Files.count(me) >= [2, 3, 4][level] and gap > 1.3 and gap < 7.0
 		"pidgin": return gap > 1.5
+		"yumi": return gap < 1.7 and foe.state != "attack" if not me.desk else gap > 4.0
 	return gap > 1.5 and gap < 6.0

@@ -72,7 +72,7 @@ func lessons() -> Array:
 		["Block", func(): return "Hold %s while Tux attacks. It costs guard, the blue bar. If that is empty you are stunned." % key("block"), 2, "light", func(): return new_state(me, "blockstun", "mine") or "parry" in sounds],
 		["Parry", func(): return "Now press %s just before he hits you, when he comes sliding. No damage, and he is stunned." % key("block"), 2, "slide", func(): return "parry" in sounds],
 		["Evade", func(): return "Let Tux hit you, then press %s while you are flying. The bar below you has to be green." % key("dash"), 1, "launcher", func(): return me.evade < before.evade],
-		["Ultimate", func(): return "The yellow bar is full, so %s is your ultimate now. Then press %s 3 times. Don't get hit!" % [key("special"), key("light")], 1, "", func(): return "boom" in sounds],
+		["Ultimate", func(): return "The yellow bar is full, so %s is your ultimate now. Then steer the logo over him, and let it fall with %s." % [key("special"), key("light")], 1, "", func(): return "boom" in sounds],
 		["Parry tennis", func(): return "Tux's characters go up, lock on and dive. Press %s just before one hits: it flies back." % key("block"), 2, "random", func(): return "parry" in sounds],
 	]
 

@@ -1,6 +1,6 @@
 class_name CoreDump
 extends Node3D
-# Whoever loses the match turns into a column of random characters: on the floor they lie on, or from below when
+# Whoever is knocked out turns into a column of random characters: on the floor they lie on, or from below when
 # they fell off. Only for show.
 
 const COUNT := 90

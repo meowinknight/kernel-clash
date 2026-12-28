@@ -2,46 +2,63 @@ class_name Skills
 # The moves that make each class different: the "skill" that replaces heavy, and Pidgin's shots.
 # begin() is called when such a move comes out, step() every frame for what it left behind.
 
-const PROJECTILES := ["program", "message", "lob", "ping", "homing", "runner", "prim", "glyph", "package"]
+const PROJECTILES := ["program", "message", "lob", "ping", "homing", "runner", "prim", "glyph", "package", "fish", "file", "folder"]
 const BALLS := 2
+const SENT := ["program", "lob", "ping", "homing", "message", "glyph", "package", "file", "folder"]   # what Konqi's tail sends back
 const MOST_BUILT := 132
 const PACKAGE_GROWS := 3        # damage added by every parry
 # What Larry is compiling: name, frames it takes, height in metres, damage
 const PACKAGES := [["app-editors/nano", 0, 0.42, 4], ["dev-vcs/git", 16, 0.6, 6], ["dev-lang/python", 36, 0.8, 9], ["sys-devel/gcc", 62, 1.05, 13],
 	["www-client/firefox", 94, 1.35, 17], ["dev-qt/qtwebengine", MOST_BUILT, 1.7, 22]]
 const STROKES := 2
-const BALL_HIT := {"damage": 10, "stun": 28, "push": Vector2(6, 5)}
+const PAINTS := [Color(1, 0.22, 0.2), Color(0.25, 0.5, 1), Color(1, 0.85, 0.12)]   # burns, slows, sticks
+const MIXES := {1: Color(0.6, 0.25, 0.85), 2: Color(1, 0.5, 0.1), 3: Color(0.25, 0.78, 0.3)}   # by the sum of both
+const DRY := 75                # a stroke to stand on no longer hurts when it has this long left
+const FLAT := 0.35              # strokes less steep than this can be stood on
+# What she places, one after the other, and how it flies: mesh, speed, up, gravity, what a bounce leaves of it, hit
+const SHAPES := [
+	{"mesh": 1, "speed": 11.0, "up": 4.0, "falls": 20.0, "bounce": 0.92, "hit": {"damage": 9, "stun": 28, "push": Vector2(5, 6)}},
+	{"mesh": 0, "speed": 8.0, "up": 4.5, "falls": 20.0, "bounce": 0.3, "hit": {"damage": 14, "stun": 34, "push": Vector2(8, 6)}},
+	{"mesh": 2, "speed": 17.0, "up": 0.0, "falls": 0.0, "bounce": 1.0, "hit": {"damage": 8, "stun": 26, "push": Vector2(5, 3)}},
+]
+const AGAINST := {"damage": 5, "stun": 30, "push": Vector2(5, 7)}   # a rigid body against a shape
 
 static func mine(d: Duel, f: Fighter, kind: String) -> Array:
 	return d.things.filter(func(t): return t.owner == f and t.kind == kind and t.life > 15)
 
 static func begin(d: Duel, f: Fighter, m: Dictionary) -> void:
 	match m.act:
-		"ping":
-			d.add_thing("ping", Fx.bubble("!", f.info.color), {"owner": f, "move": m, "pos": f.pos + Vector2(f.facing * 0.4, 0.95),
-				"vel": Vector2(f.facing * 13.0, 0), "life": 32})
-			d.sound.emit("throw")
-		"homing":
-			for i in 3:
-				var text: String = ["hi", "wb", "omg", "sup", "nope", ":)"][d.rng.randi() % 6]
-				d.add_thing("homing", Fx.bubble(text, f.info.color), {"owner": f, "move": m, "pos": f.pos + Vector2(f.facing * 0.4, 1.1),
-					"vel": Exact.turned(Vector2(f.facing * 6.0, 0), (i - 1) * 1.0), "life": 150 + i * 10})
-			d.sound.emit("throw")
+		"open": Files.open(d, f)
+		"ping": Buddies.ping(d, f)
+		"smiley": Buddies.smiley(d, f, m)
 		"compile":
 			d.add_thing("package", Fx.package(), {"owner": f, "pos": f.pos + Vector2(0, 2), "vel": Vector2.ZERO, "life": 400, "held": true, "tall": PACKAGES[0][2], "n": -1, "returns": 0, "rest": 0, "time": 0.0})
 		"stroke":
 			var old := mine(d, f, "stroke")
-			if old.size() >= STROKES and f.multi == 0:
+			if old.size() >= (STROKES * 2 if f.echo_left > 0 else STROKES) and f.multi == 0:
 				old[0].life = 15
 			var from := f.pos + Vector2(0, 0.95)
 			var color := Color.from_hsv(d.rng.randf(), 0.7, 1.0)
 			for n in Ultimates.MULTI if f.multi > 0 else 1:
 				var aim := Exact.turned(f.aim, TAU * n / Ultimates.MULTI) if n > 0 else f.aim
 				var points := []
+				var board: bool = n == 0 and absf(aim.y) < FLAT and f.id == "kiki" and (f.grounded or not f.drawn)
+				var under := board and not f.grounded   # painted right below her feet, once before she stands on real ground
+				if under:
+					f.drawn = true
+					aim = Vector2(signf(aim.x), 0)
 				for i in 11:
-					points.append(from + aim * (0.4 + i * 0.22) + aim.orthogonal() * Exact.sine(i * 0.31) * 0.22)
+					points.append((f.pos - Vector2(0, 0.25) + aim * (i * 0.25 - 0.55)) if under else from + aim * (0.4 + i * 0.22) + aim.orthogonal() * Exact.sine(i * 0.31) * (0.03 if board else 0.22))
 				var node := MeshInstance3D.new()
-				d.add_thing("stroke", node, {"owner": f, "move": m, "pos": points[5], "points": points, "color": color, "life": 110, "done": false})
+				var t := {"owner": f, "move": m, "pos": points[5], "points": points, "color": color, "life": 170 if board else 110, "done": false}
+				if board:
+					var s := Arena.Floor.new()
+					s.kind = "thin"
+					s.x0 = minf(points[0].x, points[-1].x)
+					s.x1 = maxf(points[0].x, points[-1].x)
+					s.top = (points[0].y + points[-1].y) / 2.0 + 0.18
+					t.board = s
+				d.add_thing("stroke", node, t)
 				node.position = Vector3.ZERO   # its points are places on the map
 				Fx.stroke(node, points, 0.55, color)
 			if not f.grounded:
@@ -50,8 +67,9 @@ static func begin(d: Duel, f: Fighter, m: Dictionary) -> void:
 			var old := mine(d, f, "prim").filter(func(t): return t.vel == Vector2.ZERO)
 			if old.size() >= BALLS:
 				old[0].life = 15
-			d.add_thing("prim", Fx.shape(d.rng.randi() % 3, f.info.color), {"owner": f, "pos": f.pos + Vector2(f.facing * 1.05, 0.95),
+			d.add_thing("prim", Fx.shape(SHAPES[f.hue % 3].mesh, f.info.color), {"owner": f, "sort": f.hue % 3, "pos": f.pos + Vector2(f.facing * 1.05, 0.95),
 				"vel": Vector2.ZERO, "life": 480, "age": 0})
+			f.hue = (f.hue + 1) % SHAPES.size()
 			d.sound.emit("bell")
 		"clone":
 			var old := mine(d, f, "clone")
@@ -79,6 +97,40 @@ static func begin(d: Duel, f: Fighter, m: Dictionary) -> void:
 			if Rect2(c.pos - Vector2(1.3, 0), Vector2(2.6, 1.7)).intersects(foe.hurtbox()):
 				d.strike(foe, m, 1 if foe.pos.x >= c.pos.x else -1)
 
+# Konqi's tail: whatever flies at him while he spins goes back to where it came from.
+static func send_back(d: Duel, f: Fighter) -> void:
+	if f.state != "attack" or not f.move.has("returns") or f.frame < 6 or f.frame > f.move.startup + f.move.active:
+		return
+	var foe := d.foe_of(f)
+	var to := foe.pos + Vector2(0, 0.9)
+	var some := false
+	for t in d.things:
+		if t.owner == f or t.kind not in SENT or t.life <= 0 or t.get("held", false) or t.get("lying", false) or t.get("delay", 0) > 0 or t.get("lock", 0) > 0 or not Rect2(f.pos - Vector2(1.5, 0.2), Vector2(3.0, 2.3)).has_point(t.pos):
+			continue
+		some = true
+		match t.kind:
+			"glyph":
+				Ultimates.return_glyph(d, t, f)
+				continue
+			"package":
+				return_package(d, t, f)
+				continue
+			"program", "lob":
+				var time := 0.5
+				t.vel = Vector2(clampf(to.x - t.pos.x, -12.0, 12.0) / time, (11.0 if t.kind == "lob" else 10.0) * time + (to.y - t.pos.y) / time)
+				t.life = 140
+				t.back = false
+				t.sent = true
+			_:
+				t.vel = (to - t.pos).normalized() * maxf(t.vel.length() * 1.15, 7.0)
+				t.life = 150 if t.kind != "ping" else 48
+		t.owner = f
+	if some:
+		d.burst(Vector3(f.pos.x + f.facing * 0.8, f.pos.y + 0.9, 0.4), f.info.color, 12, 1.2)
+		if f.sent_at != f.swings:
+			f.sent_at = f.swings
+			Fx.pop(d, Vector3(f.pos.x, f.pos.y + 2.0, 0.6), "kdeconnect-cli --share", f.info.color)
+
 static func touches(at: Vector2, r: float, f: Fighter) -> bool:
 	return Rect2(at - Vector2(r, r), Vector2(r, r) * 2).intersects(f.hurtbox())
 
@@ -90,20 +142,24 @@ static func step(d: Duel, t: Dictionary, foe: Fighter) -> void:
 				var want: float = angle_difference(Exact.angle(t.vel), Exact.angle(foe.pos + Vector2(0, 0.9) - t.pos))
 				t.vel = Exact.turned(t.vel, clampf(want, -0.05, 0.05))
 				var swat := foe.hitbox()
-				if swat.has_area() and swat.intersects(Rect2(t.pos - Vector2(0.25, 0.25), Vector2(0.5, 0.5))):   # can be hit away
+				if swat.has_area() and not foe.move.has("returns") and swat.intersects(Rect2(t.pos - Vector2(0.25, 0.25), Vector2(0.5, 0.5))):   # can be hit away
 					t.life = 0
 					d.burst(Vector3(t.pos.x, t.pos.y, 0.3), t.owner.info.color, 8, 0.7)
 					return
 			t.pos += t.vel * Fighter.DT
 			t.node.position = Vector3(t.pos.x, t.pos.y, 0.1)
-			t.node.scale = Vector3.ONE * (0.75 if t.kind == "ping" else 0.85) * clampf(t.life / 6.0, 0.05, 1)
+			t.node.scale = Vector3.ONE * (0.75 * t.get("big", 1.0) if t.kind == "ping" else 0.85) * clampf(t.life / 6.0, 0.05, 1)
 			if fighting and touches(t.pos, 0.2, foe) and d.strike(foe, t.move, 1 if t.vel.x >= 0 else -1) != "miss":
 				t.life = 0
 			elif d.arena.landed(t.pos, 0.05, t.vel.y < 0):
 				t.life = 0
 		"stroke":
-			t.node.material_override.albedo_color.a = clampf(t.life / 15.0, 0, 1) * (0.55 if t.done else 1.0)
+			t.node.material_override.albedo_color.a = clampf(t.life / 15.0, 0, 1) * (0.55 if t.done or t.has("board") and t.life < DRY else 1.0)
 			if t.life < 15:
+				if t.has("board"):
+					t.board.on = false
+				return
+			if t.has("board") and t.life < DRY:   # dry: only something to stand on
 				return
 			for o in d.things:   # paint over whatever the foe throws
 				if o.owner != t.owner and o.kind in PROJECTILES and not o.get("held", false) and o.life > 0 and t.points.any(func(p): return p.distance_to(o.pos) < 0.45):
@@ -116,26 +172,38 @@ static func step(d: Duel, t: Dictionary, foe: Fighter) -> void:
 			step_package(d, t, foe)
 		"prim":
 			t.age += 1
+			var sort: Dictionary = SHAPES[t.sort]
 			var waiting: bool = t.vel == Vector2.ZERO
 			for f in d.fighters:   # whoever hits it sends it at the other one
 				var h: Rect2 = f.hitbox()
 				if (waiting or f != t.owner) and f.move.get("act", "") != "ball" and h.has_area() and h.intersects(Rect2(t.pos - Vector2(0.35, 0.35), Vector2(0.7, 0.7))):
 					var push: Vector2 = f.move.push
-					t.vel = Vector2(f.facing * 13.0, 0) if absf(push.y) < 8.0 else Vector2(f.facing * 8.0, 10.0 * signf(push.y))
+					t.vel = Vector2(f.facing * sort.speed, sort.up) if absf(push.y) < 8.0 else Vector2(f.facing * 8.0, 11.0 * signf(push.y))
 					t.owner = f
-					t.life = 90
+					t.life = 110
 					d.sound.emit("hit")
 					d.burst(Vector3(t.pos.x, t.pos.y, 0.4), Color.WHITE, 8, 0.8)
 					foe = d.foe_of(f)
 					break
+			if waiting and fighting and foe.rigid > 0 and foe.state == "hit" and touches(t.pos, 0.35, foe):   # physics
+				if d.strike(foe, AGAINST, 1 if foe.pos.x >= t.pos.x else -1) != "miss":
+					t.life = 0
+			if t.vel != Vector2.ZERO:
+				t.vel.y = maxf(t.vel.y - sort.falls * Fighter.DT, -16.0)
 			t.pos += t.vel * Fighter.DT
 			if t.vel != Vector2.ZERO:
-				t.node.rotation += Vector3(0.1, 0.15, 0.2)
+				if t.sort == 2:   # the point goes first
+					t.node.rotation = Vector3(0, 0, Vector2(t.vel.x, t.vel.y).angle() - PI / 2)
+				else:
+					t.node.rotation += Vector3(0.1, 0.15, 0.2)
 				var ground := d.arena.landed(t.pos, 0.28, t.vel.y <= 0.0)
 				if ground and t.vel.y < 0:
 					t.pos.y = ground.top + 0.28
-					t.vel.y = absf(t.vel.y)
-				if fighting and touches(t.pos, 0.3, foe) and d.strike(foe, BALL_HIT, 1 if t.vel.x >= 0 else -1) != "miss":
+					t.vel.y = absf(t.vel.y) * sort.bounce
+					if t.sort == 1:   # too heavy to go on for long
+						t.vel.x *= 0.6
+						t.life = mini(t.life, 25)
+				if fighting and touches(t.pos, 0.3, foe) and d.strike(foe, sort.hit, 1 if t.vel.x >= 0 else -1) != "miss":
 					t.life = 0
 			t.node.position = Vector3(t.pos.x, t.pos.y + (sin(t.age * 0.08) * 0.06 if t.vel == Vector2.ZERO else 0.0), 0)
 			t.node.material_override.albedo_color.a = clampf(t.life / 15.0, 0, 1)
@@ -239,6 +307,8 @@ static func package_time(t: Dictionary, f: Fighter) -> int:
 # Where a fighter's waiting ball or clone is, for the CPU.
 static func marker(d: Duel, f: Fighter) -> Vector2:
 	for t in d.things:
+		if t.owner == f and t.kind == "program" and t.get("lying", false) and signf(t.pos.x - d.foe_of(f).pos.x) == signf(d.foe_of(f).pos.x - f.pos.x):
+			return t.pos   # behind the foe
 		if t.owner == f and (t.kind == "clone" or t.kind == "prim" and t.vel == Vector2.ZERO) and t.life > 15:
 			return t.pos
 	return Vector2.INF
@@ -247,10 +317,22 @@ static func marker(d: Duel, f: Fighter) -> Vector2:
 static func plan(me: Fighter, foe: Fighter, gap: float, toward: float, r: float) -> Dictionary:
 	var level_with := absf(foe.pos.y - me.pos.y) < 1.0
 	match me.id:
+		"konqi":
+			if gap < 1.5 and r < 0.3:
+				return {"heavy": true, "y": 0.0}
+		"gnu":
+			if me.tools > 0 and me.lent_left == 0 and me.marker != Vector2.INF and level_with and r < 0.5:
+				return {"normal": true}
+			if gap < 2.2 and foe.state == "attack" and r < 0.5:
+				return {"heavy": true, "y": 0.0}
 		"pidgin":   # keep away and shoot
 			var out := -toward if me.pos.x * -toward < 4.0 else toward
+			if gap < 1.5 and me.grounded and r > 0.6:   # a nudge, or the wings
+				return {"heavy": true, "y": 0.0} if r > 0.8 else {"light": true}
 			if gap < 2.0:
 				return {"heavy": true, "x": out, "y": 1.0} if r < 0.45 else ({"light": true} if r < 0.75 else {})
+			if me.cooldown == 0 and r < 0.25:   # which smiley
+				return {"normal": true, "y": 1.0} if gap > 2.5 and r < 0.1 else {"normal": true, "y": -1.0} if gap < 4.0 and r < 0.17 else {"normal": true}
 			if gap < 5.5:
 				return {"light": true} if r < 0.6 and level_with else {"x": out if gap < 3.5 else 0.0}
 		"tux":
@@ -259,20 +341,37 @@ static func plan(me: Fighter, foe: Fighter, gap: float, toward: float, r: float)
 		"xue":
 			if gap < 3.0 and r < 0.3 and me.arena.top_at(me.pos.x + toward * 3.2, me.pos.y) != Arena.NONE:
 				return {"heavy": true, "x": toward, "y": 0.0}
+		"emule":
+			if gap < 1.7 and r < 0.3:
+				return {"heavy": true, "y": 0.0}
+			if gap > 2.2 and gap < 6.0 and level_with and r < 0.35:
+				return {"heavy": true, "y": 0.0}
+		"puffy":
+			if gap > 2.4 and foe.grounded and me.grounded and r < 0.3:
+				return {"heavy": true, "y": 0.0}
 		"kiki":
 			if gap > 0.9 and gap < 3.0 and r < 0.4:
 				return {"heavy": true, "x": toward, "y": 0.0}
 		"suzanne":
 			if me.marker != Vector2.INF and (me.marker.x - me.pos.x) * me.facing > 0.0 and me.marker.distance_to(me.pos) < 1.7:
 				return {"light": true} if r < 0.7 else {}
-			if me.marker == Vector2.INF and gap > 1.6 and gap < 6.0 and r < 0.45:
+			if me.cubed != Vector2.INF and foe.pos.distance_to(me.cubed - Vector2(0, 0.7)) < 1.7 and foe.state != "hit" and r < 0.5:
+				return {"normal": true}
+			if me.marker == Vector2.INF and gap > 1.7 and gap < 6.0 and r < 0.45:
 				return {"heavy": true, "y": 0.0}
+		"yumi":
+			if gap < 1.9 and r < 0.3:
+				return {"heavy": true, "x": 0.0, "y": 0.0}
+			if gap > 2.0 and gap < 5.0 and level_with and me.grounded and r < 0.35:
+				return {"heavy": true, "x": toward, "y": 0.0}
 		"larry":
 			if gap > 1.6 and gap < 5.0 and r < 0.35 and foe.state != "attack":
 				return {"heavy": true, "y": 0.0}
 		"wilber":
 			if me.marker == Vector2.INF:
 				return {"heavy": true, "y": 0.0} if gap > 1.0 and r < 0.35 else {}
-			if gap < 1.3 and me.marker.distance_to(me.pos) > 1.2 and r < 0.55:
-				return {"heavy": true, "y": 0.0}
+			if gap < 1.3 and me.marker.distance_to(me.pos) > 1.2 and r < 0.35:
+				return {"heavy": true, "x": -toward, "y": 0.0}
+			if me.alpha > 0 and gap > 1.0:
+				return {"x": toward}
 	return {}
