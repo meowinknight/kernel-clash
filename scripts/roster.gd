@@ -13,11 +13,14 @@ class_name Roster
 # breath = aimed with the stick, and goes on while the button is held: plasma, then too hot.
 # frail = takes that much more damage. turns = faces the foe in the air too.
 # Fighters of the Heavy class have no skill; their heavy is the big hit.
+# reels = pulls in whoever it hits. sticks = stays on them, see Geeko.
 # root = the ultimate while holding sudo, for those who have one: name and description.
 # ults = names and descriptions; the ultimates themselves are in ultimates.gd.
 
-const ORDER := ["tux", "gnu", "konqi", "kiki", "suzanne", "wilber", "xue", "puffy", "emule", "pidgin", "larry", "yumi"]
+static var ORDER := ["tux", "gnu", "konqi", "kiki", "suzanne", "wilber", "xue", "puffy", "emule", "pidgin", "larry", "yumi", "ferris", "geeko"]
 
+static var shipped := ORDER.size()   # how many of them everyone has. The rest were made at home, see Made
+static var mine := []
 static var rigs := {}
 
 static func rig(id: String) -> Dictionary:
@@ -50,6 +53,7 @@ static func common(info: Dictionary) -> Dictionary:
 		moves.air_light.says = info.air_says
 	if info.light.has("act"):   # shooters also shoot in the air
 		moves.air_light = info.light
+	moves.merge(info.get("extra", {}), true)
 	return moves
 
 static var DATA := {
@@ -211,4 +215,29 @@ static var DATA := {
 		"skill": {"tier": 2, "pose": "edge", "startup": 9, "active": 22, "recovery": 18, "damage": 9, "stun": 30, "push": Vector2(4, 0),
 			"box": Rect2(-0.1, 0.1, 1.15, 1.3), "travel": 12.5, "drags": true, "near": 1.9, "says": "swiped away"},
 		"special": {"pose": "converge", "startup": 9, "active": 1, "recovery": 13, "act": "converge", "cooldown": 100}},
+	"ferris": {"name": "FERRIS", "class": "Borrower", "height": 1.18, "hover": 0.0, "color": Color(1.0, 0.38, 0.14), "speed": 5.8, "jump": 11.6,
+		"ults": [["Rewrite it in Rust", "The foe becomes a small crab for 5 seconds. #![forbid(unsafe_code)]: all it can do is walk, jump, dash, block and pinch for 2."]],
+		"root": ["unsafe", "For 6 seconds, every hit is undefined behavior: something extra happens, and nobody knows what."],
+		"special_name": "Borrow", "about": "Takes the foe's last move out of their hands: they can't use it for 8 seconds, or until you do. Again: use it, once.",
+		"light": light(4, 5, 1.15).merged({"pose": "pinch", "says": "let", "link": 1, "stun": 21, "push": Vector2(1.8, 0), "box": Rect2(0.1, 0.3, 1.15, 0.8)}, true), "air_says": "let",
+		"chain": [
+			{"tier": 1, "pose": "pinch2", "startup": 6, "active": 3, "recovery": 12, "damage": 4, "stun": 28, "push": Vector2(1.0, 0), "box": Rect2(0.0, 0.3, 1.35, 1.0), "lunge": 3.4, "says": "let mut", "link": 2},
+			{"tier": 2, "pose": "match", "startup": 9, "active": 4, "recovery": 22, "damage": 8, "stun": 32, "push": Vector2(7, 6), "box": Rect2(0.0, 0.1, 1.5, 1.4), "lunge": 4.0, "says": "match"}],
+		"heavy": heavy("unwrap", 17, 14, 1.85).merged({"says": ".unwrap()", "unwraps": true, "stun": 32, "push": Vector2(10, 6.5)}, true),
+		"special": {"pose": "borrow", "startup": 10, "active": 5, "recovery": 16, "damage": 3, "stun": 24, "push": Vector2(1.5, 0), "box": Rect2(0.0, 0.2, 1.8, 1.0), "lunge": 6.0,
+			"borrows": true, "cooldown": 150}},
+	"geeko": {"name": "GEEKO", "class": "Sticker", "height": 1.1, "hover": 0.0, "color": Color(0.25, 0.8, 0.72), "speed": 5.8, "jump": 11.8,
+		"ults": [["Tumbleweed", "A rolling release: a tumbleweed rolls over the map 3 times, and each version is bigger. You fight on meanwhile."]],
+		"root": ["snapper rollback", "Takes a snapshot of you. After 6 seconds you are back there. A knock-out before that takes you back with 1 health instead."],
+		"special_name": "Sticker", "about": "Leaps and sticks to the foe. Light licks, heavy kicks off, jump lets go. They have to mash buttons to peel you off.",
+		"light": light(4, 5, 1.35).merged({"pose": "lick", "says": "zypper ref", "link": 1, "stun": 21, "push": Vector2(1.8, 0)}, true), "air_says": "zypper ref",
+		"chain": [
+			{"tier": 1, "pose": "lick2", "startup": 6, "active": 3, "recovery": 12, "damage": 3, "stun": 28, "push": Vector2(0.8, 0), "box": Rect2(0.0, 0.2, 1.5, 1.1), "lunge": 3.0, "says": "zypper up", "link": 2},
+			{"tier": 2, "pose": "lick3", "startup": 9, "active": 4, "recovery": 22, "damage": 8, "stun": 32, "push": Vector2(5, 9), "box": Rect2(0.0, 0.1, 1.55, 1.7), "lunge": 3.5, "says": "zypper dup"}],
+		"heavy": heavy("whip", 13, 13, 1.75).merged({"says": "zypper rm", "push": Vector2(10, 6)}, true),
+		"skill_name": "zypper in", "skill_about": "The tongue grabs the foe from afar and pulls them in. Up close it is a swing of the tail.",
+		"skill": {"tier": 2, "pose": "tongue", "startup": 13, "active": 12, "recovery": 20, "damage": 5, "stun": 30, "push": Vector2(0, 0),
+			"box": Rect2(0.3, 0.35, 4.7, 0.55), "reels": true, "near": 1.7},
+		"special": {"pose": "leap", "startup": 9, "active": 34, "recovery": 16, "damage": 3, "stun": 10, "push": Vector2(0, 0), "box": Rect2(-0.4, 0.0, 1.2, 1.2),
+			"sticks": true, "cooldown": 200}},
 }

@@ -102,7 +102,7 @@ func about(of: Dictionary) -> String:
 
 # A name for whoever has not picked one, or whose name should not be shown.
 static func call_sign(n: int) -> String:
-	return "%s %s" % [FIRST[n % FIRST.size()], Roster.DATA[Roster.ORDER[(n / 16) % Roster.ORDER.size()]].name.capitalize()]
+	return "%s %s" % [FIRST[n % FIRST.size()], Roster.DATA[Roster.ORDER[(n / 16) % Roster.shipped]].name.capitalize()]
 
 func shown_name(real: String) -> String:
 	return real if talk else call_sign(absi(hash(real)))
@@ -110,7 +110,7 @@ func shown_name(real: String) -> String:
 func meet() -> void:
 	number = 1
 	playing_by = rules.duplicate() if net.me == 0 else (net.wanted.get("rules", USUAL)).duplicate()
-	if DisplayServer.get_name() != "headless" and not app.get_window().has_focus():
+	if DisplayServer.get_name() != "headless" and not Controls.in_front():
 		app.get_window().request_attention()   # they may be doing something else while waiting
 	names[net.me] = net.name
 	names[1 - net.me] = shown_name(net.them)
@@ -516,7 +516,7 @@ func receive(kind: int, b: StreamPeerBuffer) -> void:
 		SELECT:
 			if b.get_available_bytes() != 3 or ahead < 0 or (ahead == 0 and stage != "select"):
 				return
-			var pick := b.get_u8() % Roster.ORDER.size()
+			var pick := b.get_u8() % Roster.shipped
 			var ult := b.get_u8() % 2
 			var lock := b.get_u8() == 1
 			if ahead > 0:   # they went back to choosing
@@ -533,7 +533,7 @@ func receive(kind: int, b: StreamPeerBuffer) -> void:
 			if net.me == 0 or b.get_available_bytes() != 14 or ahead < 0 or (ahead == 0 and stage != "select"):
 				return
 			var info := {"seed": b.get_u32(), "map": b.get_u8() % Maps.NAMES.size(), "sudo": b.get_u8() == 1}
-			info.picks = [b.get_u8() % Roster.ORDER.size(), b.get_u8() % Roster.ORDER.size()]
+			info.picks = [b.get_u8() % Roster.shipped, b.get_u8() % Roster.shipped]
 			info.ults = [b.get_u8() % 2, b.get_u8() % 2]
 			info.delay = clampi(b.get_u8(), 1, Lockstep.LONGEST)
 			info.merge(read_rules({"wins": b.get_u8(), "time": b.get_u8(), "damage": b.get_u8()}))   # keeps its own map and sudo

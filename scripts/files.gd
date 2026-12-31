@@ -259,39 +259,6 @@ static func tube(on: Control, r: Rect2, c: Color) -> void:
 		var b := Vector2(r.end.x, r.position.y + q[1])
 		on.draw_polygon(PackedVector2Array([a, Vector2(b.x, a.y), b, Vector2(a.x, b.y)]), PackedColorArray([q[2], q[2], q[3], q[3]]))
 
-# The parts he has, as eMule draws a download: with a green line on top for how much that is.
-static func bar(on: Control, r: Rect2, have: int, bright := 1.0) -> void:
-	on.draw_rect(r.grow(2), Color(0, 0, 0, 0.8))
-	var w := r.size.x / PARTS
-	var n := 0
-	for i in PARTS:
-		var there := bool(have & (1 << i))
-		n += int(there)
-		tube(on, Rect2(r.position + Vector2(i * w, 0), Vector2(w - 1, r.size.y)), (Color(0.1, 0.2, 1) if there else Color(0.3, 0.3, 0.32)).lerp(Color.WHITE, 1.0 - bright))
-	on.draw_rect(Rect2(r.position - Vector2(0, 1), Vector2(r.size.x * n / PARTS, 3)), Color(0.1, 0.95, 0.2))
-
-# A sheet with a folded corner and the colour of what is in it.
-static func sheet(on: Control, at: Vector2, n: int) -> void:
-	const COLORS := [Color(0.6, 0.6, 0.6), Color(0.3, 0.5, 0.8), Color(1, 0.6, 0.2), Color(0.25, 0.75, 0.45), Color(0.95, 0.75, 0.2), Color(0.85, 0.2, 0.15),
-		Color(0.5, 0.35, 0.8), Color(0.65, 0.3, 0.65), Color(0.35, 0.25, 0.7), Color(0.45, 0.4, 0.85)]
-	on.draw_colored_polygon(PackedVector2Array([at, at + Vector2(12, 0), at + Vector2(18, 6), at + Vector2(18, 24), at + Vector2(0, 24)]), Color(0.96, 0.97, 1))
-	on.draw_colored_polygon(PackedVector2Array([at + Vector2(12, 0), at + Vector2(12, 6), at + Vector2(18, 6)]), Color(0.7, 0.74, 0.82))
-	on.draw_rect(Rect2(at + Vector2(3, 11), Vector2(12, 9)), COLORS[n])
-
-static func download(on: Control, to: Vector2, f: Fighter) -> void:
-	const SIZE := Vector2(196, 40)
-	var at := (to - Vector2(SIZE.x / 2, SIZE.y)).round()
-	at.x += sin(f.lost_at * 1.4) * f.lost_at * 0.25
-	var n := count(f)
-	var full := n == PARTS
-	var edge := Color(1, 0.3, 0.25) if f.lost_at > 0 else Color(0.4, 0.65, 1) if f.got_at > 0 else Color(1, 0.8, 0.25) if full else Color(0.45, 0.5, 0.6)
-	DrKonqi.box(on, Rect2(at, SIZE), Color(0.1, 0.11, 0.14, 0.88), edge, 5)
-	sheet(on, at + Vector2(8, 8), n)
-	KDialog.say(on, at + Vector2(33, 16), "part corrupted" if f.lost_at > 0 else LIST[n][0], 1.0, Color(1, 0.45, 0.4) if f.lost_at > 0 else Color.WHITE, 14)
-	var many := "%d/%d" % [n, PARTS]
-	KDialog.say(on, at + Vector2(SIZE.x - 32, 16), many, 1.0, Color(1, 0.8, 0.25) if full else Color(0.7, 0.75, 0.85), 13)
-	bar(on, Rect2(at + Vector2(34, 23), Vector2(SIZE.x - 44, 10)), f.have, 1.0 - f.got_at / 20.0)
-
 # What runs from eMule to whoever shares his folder: small folders on a glowing line.
 static func link(on: Control, from: Vector2, to: Vector2, clock: float, left: int) -> void:
 	if left < 60 and (left / 5) % 2 == 1:
@@ -427,25 +394,6 @@ static func transfer(on: Control, to: Vector2, him: Vector2, area: Vector2, t: i
 	say.call(430, 186, "Up: 0.2 | Down: %s" % ("0.0" if stuck else "506.1"))
 	say.call(552, 186, "eD2K:%s" % ("Disconnected" if stuck else "Connected"))
 	fly(on, him, r, t)
-
-# In eMule's queue, with sudo: the number is really how long it still lasts.
-static func queue(on: Control, to: Vector2, left: int, whole: int) -> void:
-	const SIZE := Vector2(214, 74)
-	var at := (to - Vector2(SIZE.x / 2, SIZE.y)).round()
-	DrKonqi.box(on, Rect2(at + Vector2(2, 3), SIZE), Color(0, 0, 0, 0.35), Color.TRANSPARENT, 5)
-	DrKonqi.box(on, Rect2(at, SIZE), Color(0.74, 0.76, 0.79), Color(0.2, 0.2, 0.22), 5)
-	donkey(on, at + Vector2(14, 11))
-	KDialog.say(on, at + Vector2(26, 15), "eMule - On Queue", 1.0, Color(0.08, 0.08, 0.1), 12)
-	DrKonqi.box(on, Rect2(at + Vector2(SIZE.x - 32, 1), Vector2(27, 13)), Color(0.8, 0.22, 0.14), Color(0.35, 0.35, 0.4), 2)
-	for k in [-1, 1]:
-		on.draw_line(at + Vector2(SIZE.x - 22, 7.5 - 3 * k), at + Vector2(SIZE.x - 15, 7.5 + 3 * k), Color.WHITE, 2.0, true)
-	on.draw_rect(Rect2(at + Vector2(4, 19), SIZE - Vector2(8, 23)), Color.WHITE)
-	KDialog.say(on, at + Vector2(12, 41), "Queue Rank:", 1.0, Color(0.25, 0.25, 0.3), 13)
-	KDialog.say(on, at + Vector2(100, 44), str(int(left * 9.82)), 1.0, Color(0.75, 0.1, 0.1), 24)
-	var r := Rect2(at + Vector2(12, 54), Vector2(SIZE.x - 24, 10))
-	on.draw_rect(r.grow(1), Color(0.1, 0.1, 0.1))
-	tube(on, r, Color(0.3, 0.3, 0.32))
-	tube(on, Rect2(r.position, Vector2(r.size.x * (1.0 - left / float(whole)), r.size.y)), DEEP)
 
 static func donkey(on: Control, c: Vector2) -> void:
 	on.draw_circle(c, 6, Color(0.72, 0.42, 0.2), true, -1, true)

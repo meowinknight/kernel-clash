@@ -69,6 +69,8 @@ func take_picture(f: Fighter) -> void:
 	rig.rotation.y = f.facing * deg_to_rad(66)
 	rig.cut_out(true)
 	rig.pose("dizzy", 1.0, 0.0, 0.0)
+	if rig.paper is Geeko:
+		rig.paper.wear(1.0)
 	paint.shader = preload("res://art/ending.gdshader")
 	paint.set_shader_parameter("picture", v.get_texture())
 	var edge := (WIDE - BODY) / 2 / WIDE

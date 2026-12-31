@@ -193,6 +193,7 @@ var tip := 0.0                # Gnu leans this far into where he floats
 var sink := 0.0               # and is this much closer to the ground
 var waddles := false          # Tux: rocks from side to side, and flaps in the air
 var paper: Paper              # instead of a model, for a fighter who is a drawing
+var crab := false             # claws and six legs, see Ferris
 var ids := {}
 
 func setup(id: String) -> void:
@@ -202,15 +203,18 @@ func setup(id: String) -> void:
 	posture = data.get("posture", 0.0)
 	waddles = data.get("waddles", false)
 	add_child(pivot)
+	crab = info.has("claws")
+	if crab:
+		now.merge(Ferris.REST, true)
 	if info.has("paper"):
-		paper = Yumi.new() if info.has("app") else Paper.new()
+		paper = Yumi.new() if info.has("app") else Geeko.new() if info.has("sticker") else Paper.new()
 		model = paper
 		pivot.add_child(paper)
 		paper.build(info, data.height)
 		skel = paper.skel
 		pose("idle", 1.0, 0.0, 0.0)
 		return
-	model = load("res://characters/%s.glb" % id).instantiate()
+	model = Made.instance(info, id)
 	pivot.add_child(model)
 	skel = model.find_child("Skeleton3D", true, false)
 	overlay.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -381,7 +385,7 @@ func fade() -> void:
 	cover(Color(overlay.albedo_color, flash))
 
 func knows(id: String) -> bool:
-	return paper.knows(id) if paper else POSES.has(id)
+	return paper.knows(id) if paper else info.get("poses", {}).has(id) or POSES.has(id) or crab and Ferris.POSES.has(id)
 
 # How far to turn for a view from the front: a drawing has to be seen from the side.
 func view(turn: float) -> float:
@@ -454,6 +458,30 @@ func limb(chain: Array, dirs: Array, size: float) -> void:
 		turn(i, d, size if n == 0 else 1.0)
 		turned = turned * d
 
+# The body goes up and down between the legs, which walk sideways and stand still otherwise.
+func pose_crab(t: float, walk: float, breathe: float) -> void:
+	var b := bone(info.body)
+	skel.set_bone_pose_position(b, skel.get_bone_rest(b).origin + Vector3(0, now.high + breathe * 0.4 + absf(sin(t * 13.0)) * 0.05 * walk, 0))
+	for n in info.legs.size():
+		var side := 1.0 if n < 3 else -1.0
+		var step := sin(t * 15.0 + n * 2.3) * walk
+		var lift := maxf(cos(t * 15.0 + n * 2.3), 0.0) * walk
+		var fan: float = (1 - n % 3) * -0.32 * side   # the first ones to the front
+		turn(bone(info.legs[n][0]), Quaternion(Vector3.UP, fan) * Quaternion(Vector3.BACK, side * (0.3 + lift * 0.45)))
+		turn(bone(info.legs[n][1]), Quaternion(Vector3.BACK, side * (-1.0 + step * 0.4)))
+
+# Opens a claw, after limb() has aimed its finger.
+func pinch(side: int, open: float) -> void:
+	var chain: Array = info.arm_l if side == 0 else info.arm_r
+	var finger := bone(chain[1][0])
+	var thumb := bone(info.claws[side])
+	var up := Quaternion(Vector3.UP, open * (1.0 if side == 0 else -1.0))
+	var aimed := skel.get_bone_pose_rotation(finger) * skel.get_bone_rest(finger).basis.get_rotation_quaternion().inverse()
+	var pr := skel.get_bone_global_rest(skel.get_bone_parent(finger)).basis.get_rotation_quaternion()
+	var delta := pr * aimed * pr.inverse()
+	turn(finger, delta * up)
+	turn(thumb, delta * up.inverse())
+
 func pose(id: String, speed: float, t: float, walk: float) -> void:
 	if not knows(id):   # someone else's special, see Fighter.special
 		id = "summon"
@@ -462,7 +490,9 @@ func pose(id: String, speed: float, t: float, walk: float) -> void:
 		overlay.albedo_color.a = flash
 		paper.pose(id, speed, t, walk, overlay.albedo_color)
 		return
-	var target: Dictionary = BASE.merged(POSES[id], true)
+	var target: Dictionary = BASE.merged(POSES.get(id, {}), true) if not crab else BASE.merged(Ferris.REST, true).merged(Ferris.POSES[id] if Ferris.POSES.has(id) else POSES.get(id, {}), true)
+	if info.has("poses") and info.poses.has(id):   # its own one instead
+		target = (BASE if not crab else BASE.merged(Ferris.REST, true)).merged(info.poses[id], true)
 	for k in now:
 		now[k] = lerp(now[k], target[k], speed)
 	var breathe := sin(t * 3.0) * 0.03
@@ -471,8 +501,13 @@ func pose(id: String, speed: float, t: float, walk: float) -> void:
 	turn(bone(info.head), Quaternion.from_euler(now.head + Vector3(nod, 0, 0) - Vector3(breathe + posture * 0.6, 0, 0)))
 	var up := Vector3(0, breathe, stride * 0.3)
 	var flap := Vector3(0, sin(t * 26.0) * 0.8, 0) if waddles and id == "air" else Vector3.ZERO
+	if crab:
+		pose_crab(t, walk, breathe)
 	limb(info.arm_l, [now.ul + flap + Vector3(0, breathe, -stride * 0.4), now.fl + flap], now.sl)
 	limb(info.arm_r, [now.ur + flap + up, now.fr + flap], now.sr)
+	if crab:
+		pinch(0, now.ol)
+		pinch(1, now["or"])
 	var sole := Vector3(0, -0.15, 1)
 	if not info.leg_l.is_empty():
 		limb(info.leg_l, [now.tl + Vector3(0, 0, stride * 0.8), now.cl + Vector3(0, 0, stride * 0.5 - absf(stride) * 0.3), sole], 1.0)

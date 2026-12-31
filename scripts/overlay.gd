@@ -73,30 +73,70 @@ func _draw() -> void:
 			f.ascii.draw_on(self, foot, foot.y - over(f, 1.0).y, duel.since_ko(), duel.decided())
 		if f.cropped and f.id == "tux" and duel.since_ko() > Fighter.PANIC_AT + 4:
 			Ddb.panic(self, size, duel.since_ko() - Fighter.PANIC_AT - 4, int(duel.clock * 60), duel.decided(), faces.get("tux"))
+		if f.cropped and f.id == "ferris" and duel.since_ko() > 0:
+			Ferris.panic(self, over(f, -0.6), duel.since_ko(), int(duel.clock * 60), duel.decided(), duel.foe_of(f).id)
+		if f.cropped and f.id == "geeko" and duel.since_ko() > 0:
+			Geeko.removal(self, over(f, -0.5), duel.since_ko(), int(duel.clock * 60), duel.decided())
 		if f.cropped and f.id == "pidgin" and duel.since_ko() > 0:
 			Buddies.list(self, over(f, 0.4) + Vector2(190, 0), size, duel.since_ko(), duel.decided(), faces, f.id, duel.foe_of(f).id)
 		if f.cropped and f.id == "emule" and duel.phase in ["over", "match"]:
 			Files.transfer(self, over(f, -0.3), over(f, 0.9), size, duel.since_ko(), duel.decided())
 		if duel.phase == "fight" and f.state != "ko":
 			var top := over(f, f.info.height + f.info.hover + 0.25)
-			if f.id == "emule" and not (duel.notes[i].visible and duel.notes[i].text != ""):
-				Files.download(self, top, f)
-			if f.ota > 0 and not (duel.notes[i].visible and duel.notes[i].text != ""):
-				Yumi.progress(self, over(f, 2.0 * f.bulk()), f.ota)
-			if f.looped > 0:
-				Yumi.bootloop(self, over(f, f.info.height + f.info.hover + 0.35), f.looped)
+			prompts(f, duel.foe_of(f), top, duel.notes[i].visible and duel.notes[i].text != "")
 			if f.shared > 0:
 				Files.link(self, over(duel.foe_of(f), 0.9), over(f, 0.9), duel.clock, f.shared)
-			if f.queued > 0:
-				Files.queue(self, top.clamp(Vector2(115, 185), size - Vector2(115, 10)), f.queued, Ultimates.QUEUE_TIME)
-		if f.pledge > 0 and f.state != "ko" and duel.phase == "fight":
-			Ddb.pledge(self, over(f, f.info.height + f.info.hover + 0.35).clamp(Vector2(145, 212), size - Vector2(145, 10)), f.pledge / float(Ultimates.PLEDGE_TIME), f.broke, f.pledge_rest > 20)
 		if f.wallet > 0 and f.state != "ko" and duel.phase == "fight":
 			draw_wallet(f, i, alone[i])
 		else:
 			grown[i] = 0.0
 		for n in f.locks:
 			draw_window(f, n, alone[i], duel.glyphs[i].call("light"), n == f.locks - 1)
+
+# Everything that lasts for a while, in a terminal over the head. More than one: on top of each other.
+func prompts(f: Fighter, foe: Fighter, top: Vector2, text_above: bool) -> void:
+	var rows := []   # what, how much of it is left, colour, colour of the words, shaking
+	if f.id == "emule" and not text_above:
+		var n := Files.count(f)
+		var lost := f.lost_at > 0
+		var bar := ""
+		for k in Files.PARTS:
+			bar += "#" if f.have & (1 << k) else "-"
+		rows.append(["part corrupted" if lost else "%s %d/%d" % [Files.LIST[n][0], n, Files.PARTS], bar, Prompt.RED if lost else Color(1, 0.8, 0.25) if n == Files.PARTS else f.info.color,
+			Prompt.RED if lost else Color(0.55, 0.78, 1) if f.got_at > 0 else Prompt.WHITE, sin(f.lost_at * 1.4) * f.lost_at * 0.25])
+	if f.ota > 0 and not text_above:
+		var k := clampf(f.ota / float(Yumi.OTA_NEED), 0.0, 1.0)
+		rows.append(["%s %d%%" % ["installing" if k > 0.75 else "downloading", int(k * 100)], Prompt.cells(k), f.info.color, Prompt.WHITE, 0.0])
+	if f.crab > 0:
+		rows.append(["forbid(unsafe_code)", f.crab / float(Ferris.CRAB), foe.info.color, Prompt.WHITE, 0.0])
+	elif f.moved != "" and foe.loan_left < Ferris.LOAN - 60:   # after the text has risen
+		rows.append(["E0382: " + Ferris.path(f, f.moved).get_slice(".", 1), foe.loan_left / float(Ferris.LOAN), Prompt.RED, Prompt.RED, 0.0])
+	if f.loan != "" and f.crab == 0 and f.loan_left < Ferris.LOAN - 20:
+		rows.append(["&mut " + Ferris.path(foe, f.loan), f.loan_left / float(Ferris.LOAN), f.info.color, Prompt.WHITE, 0.0])
+	if foe.stuck > 0:
+		rows.append(["mash to peel off", Prompt.cells(foe.peel / float(Geeko.PEELS)), foe.info.color, Prompt.WHITE, sin(foe.peel * 2.0 + duel.clock * 40.0) * 2.0])
+	if f.snap_left > 0:
+		rows.append(["snapper rollback", f.snap_left / float(Geeko.SNAP), f.info.color, Prompt.WHITE, 0.0])
+	if f.lawless > 0:
+		rows.append(["unsafe { }", f.lawless / float(Ferris.UNSAFE), Prompt.RED, Prompt.RED, 0.0])
+	if f.looped > 0:
+		var since := Yumi.LOOP - f.looped
+		var k := since % Yumi.LOOP_EVERY
+		var down := k < Yumi.LOOP_DOWN
+		rows.append(["booting, try %d" % (since / Yumi.LOOP_EVERY + 1) if down else "welcome", Prompt.cells(k / float(Yumi.LOOP_DOWN)), foe.info.color, Prompt.WHITE if down else Color(0.5, 1, 0.5), sin(since * 2.0) * maxf(6.0 - k, 0.0) if down else 0.0])
+	if f.queued > 0:
+		rows.append(["queue rank %d" % int(f.queued * 9.82), Prompt.cells(1.0 - f.queued / float(Ultimates.QUEUE_TIME)), foe.info.color, Prompt.WHITE, 0.0])
+	if f.pledge > 0:
+		var hot := f.pledge_rest > 20
+		rows.append(["SIGABRT: " + f.broke.replace("normal", "special") if hot else "pledge walk block light", f.pledge / float(Ultimates.PLEDGE_TIME), Prompt.RED if hot else foe.info.color, Prompt.RED if hot else Prompt.WHITE, sin(f.pledge * 1.9) * 4.0 if hot else 0.0])
+	var at := top if f.crab == 0 else over(f, 1.15)
+	at.y = maxf(at.y, 118 + Prompt.HIGH * maxi(rows.size(), 1))
+	for r in rows:
+		if r[1] is String:
+			Prompt.draw(self, at, r[0], r[1], r[2], r[3], r[4])
+		else:
+			Prompt.timer(self, at, r[0], r[1], r[2], duel.clock, r[3], r[4])
+		at.y -= Prompt.HIGH + 4
 
 func draw_window(f: Fighter, n: int, whole: bool, button: String, top: bool) -> void:
 	var z := size.x * 0.5 / KDialog.SIZE.x if whole else 0.92

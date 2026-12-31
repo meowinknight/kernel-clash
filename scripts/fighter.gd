@@ -211,6 +211,23 @@ var looked := 1
 var beat := -1          # of the 12 a second that are drawn in the paper world
 var shown := ""         # the pose drawn last
 var removed := []       # this fighter's moves that are gone, see Ultimates.REMOVABLE
+var used := ""          # the last attack, and how it was done: Ferris can borrow it
+var used_move := {}
+var moved := ""         # and this one he has right now
+var loan := ""          # Ferris: which one, from whom, and how long it lives
+var loan_move := {}
+var loan_from := ""
+var loan_left := 0
+var panicking := false  # only for show
+var crab := 0           # frames left rewritten in Rust
+var shell: Rig          # and what that looks like
+var stuck := 0          # Geeko: frames left on the foe, how far they have peeled him off, until the next lick
+var peel := 0
+var lick_wait := 0
+var snap_left := 0      # his snapshot: frames until he goes back there, and the place
+var snap_pos := Vector2.ZERO
+var lawless := 0        # frames left inside of unsafe
+var race := 0
 var meter := 0.0        # full: the special button does the ultimate. Kept between rounds
 var ult: Ultimates.Base
 var ult_pick := 0       # which ultimate, for fighters with a choice
@@ -280,6 +297,17 @@ func reset(x: float, face: int) -> void:
 	root_ready = false
 	armed = 0
 	removed.clear()
+	used = ""
+	moved = ""
+	loan = ""
+	loan_left = 0
+	panicking = false
+	crab = 0
+	lawless = 0
+	race = 0
+	stuck = 0
+	peel = 0
+	snap_left = 0
 	rolled = 0
 	crashed = 0
 	multi = 0
@@ -348,9 +376,8 @@ func reset(x: float, face: int) -> void:
 	refill()
 	enter("free")
 
-# Training: every bar full, and sudo.
+# Training: every bar but the health full, and sudo.
 func fill_up() -> void:
-	hp = MAX_HP
 	guard = MAX_GUARD
 	evade = EVADE_TIME
 	meter = MAX_METER
@@ -370,12 +397,14 @@ func enter(s: String) -> void:
 func hurtbox() -> Rect2:
 	if rolled > 0:
 		return Rect2(pos.x - HALF_WIDTH, pos.y, HALF_WIDTH * 2, 0.65)
+	if crab > 0:
+		return Rect2(pos.x - HALF_WIDTH * 0.85, pos.y, HALF_WIDTH * 1.7, 0.95)
 	var tall := 0.8 if state == "attack" and move.get("ducks", false) else 1.6
 	var half := HALF_WIDTH * bulk()
 	return Rect2(pos.x - half, pos.y, half * 2, tall * bulk())
 
 func bulk() -> float:
-	return Yumi.DESK if desk else 1.0
+	return Yumi.DESK if desk and crab == 0 else 1.0
 
 # What all of their damage is multiplied with.
 func power() -> float:
@@ -394,6 +423,8 @@ func hitbox() -> Rect2:
 	var out := Rect2(x, pos.y + b.position.y, b.size.x, b.size.y)
 	if move.has("pinball"):
 		out = out.grow_individual(big() * 0.4, 0, big() * 0.4, big() * 0.8)
+	if move.has("reels"):   # it shoots out
+		out = Geeko.licked(self, out)
 	if move.has("breath"):
 		var ray := breath()
 		out = Rect2(ray[0], Vector2.ZERO).expand(ray[0] + ray[1] * move.breath).grow(0.42)
@@ -469,7 +500,7 @@ func step(cmd: Dictionary, foe: Fighter) -> void:
 		if ota >= Yumi.OTA_NEED:
 			act.emit(self, {"act": "updated"})
 	if looped > 0:
-		if (Yumi.LOOP - looped) % Yumi.LOOP_EVERY == 0 and state in ["free", "attack", "dash", "blockstun"] and root == 0 and arena.top_at(pos.x, pos.y) != Arena.NONE:
+		if (Yumi.LOOP - looped) % Yumi.LOOP_EVERY == 0 and state in ["free", "attack", "dash", "blockstun"] and arena.top_at(pos.x, pos.y) != Arena.NONE:
 			stun = Yumi.LOOP_DOWN
 			buffered = ""
 			hidden = false
@@ -519,7 +550,7 @@ func step(cmd: Dictionary, foe: Fighter) -> void:
 		buffered = ""
 	if wallet > 0:
 		run_wallet(cmd)
-	if id in ["wilber", "gnu"] and state != "ko":   # Gnu may borrow Undo
+	if (id in ["wilber", "gnu", "ferris"] or info.has("from")) and state != "ko":   # the other two may borrow Undo
 		past.append([pos, hp])
 		if past.size() > HISTORY:
 			past.pop_front()
@@ -540,7 +571,7 @@ func step(cmd: Dictionary, foe: Fighter) -> void:
 				face(foe)
 				stolen = 0
 			blocking = grounded and cmd.get("block", false) and "block" not in removed and rolled == 0
-			var want: float = 0.0 if blocking else x * info.speed * (0.45 if slowed > 0 else 1.0) * flag("lto", 1.6, 0.6) * (Yumi.DESK_WALK if desk else 1.0) * (Yumi.NEW_WALK if renewed > 0 else 1.0)
+			var want: float = 0.0 if blocking else x * info.speed * (0.45 if slowed > 0 else 1.0) * flag("lto", 1.6, 0.6) * (Yumi.DESK_WALK if desk else 1.0) * (Yumi.NEW_WALK if renewed > 0 else 1.0) * (Ferris.CRAB_WALK if crab > 0 else 1.0)
 			vel.x = move_toward(vel.x, want, (70.0 if grounded else 28.0) * DT)
 			if not blocking or buffered == "dash":
 				start_action(x, cmd.get("y", 0.0))
@@ -750,11 +781,15 @@ func parry(direct: bool) -> void:
 	meter = minf(meter + (10.0 if direct else 3.0), MAX_METER)
 	enter("free")
 
+# With a snapshot there is no knock-out: it takes him back first.
+func least() -> int:
+	return 1 if snap_left > 0 else 0
+
 # This fighter's attack was parried: hurt a little and stunned.
 func parried(dir: int) -> void:
 	if invuln > 0:
 		return
-	hp = maxi(hp - PARRY_DAMAGE, 0)
+	hp = maxi(hp - PARRY_DAMAGE, least())
 	vel = Vector2(dir * 2.5, 0)
 	stun = PARRY_STUN
 	buffered = ""
@@ -808,6 +843,18 @@ func start_move(k: String) -> void:
 	if rolled > 0:
 		buffered = ""
 		return
+	if crab > 0:   # everything else would be unsafe
+		buffered = ""
+		if k != "light":
+			act.emit(self, {"act": "forbidden"})
+			return
+		move = Ferris.NIP
+		swings += 1
+		has_hit = false
+		connected = false
+		enter("attack")
+		cue.emit("whoosh")
+		return
 	if k == "special" and can_root_ult():
 		root_ready = false
 		buffered = ""
@@ -823,7 +870,10 @@ func start_move(k: String) -> void:
 		enter("attack")
 		return
 	var full := k == "special" and meter >= MAX_METER and grounded and "ultimate" not in removed
-	if k in ["special", "normal"] and tools > 0 and (lent_left == 0 or lent == "gnu") and not full:
+	if k in ["special", "normal"] and loan != "" and not full:
+		Ferris.use(self)
+		return
+	if k in ["special", "normal"] and tools > 0 and id != "ferris" and (lent_left == 0 or lent == "gnu") and not full:
 		buffered = ""
 		if gone("special"):
 			return
@@ -866,6 +916,8 @@ func start_move(k: String) -> void:
 		move.startup += Yumi.DESK_LATE
 		move.recovery += Yumi.DESK_LATE
 		move.stun += Yumi.DESK_LATE
+	used = k
+	used_move = move
 	swings += 1
 	poise = int(move.has("interjects") or move.has("firm"))
 	has_hit = false
@@ -882,6 +934,9 @@ func has_root_ult() -> bool:
 
 # Tux removed that move: say so when it is tried.
 func gone(k: String) -> bool:
+	if k == moved:
+		act.emit(self, {"act": "moved"})
+		return true
 	if k not in removed:
 		return false
 	act.emit(self, {"act": "gone"})
@@ -897,7 +952,7 @@ func move_name(k: String) -> String:
 
 # The own special, or the one of a foe who has been hit by the GPL.
 func special() -> Dictionary:
-	return Roster.DATA[lent].special if lent_left > 0 else info.special
+	return Roster.DATA[lent].special if lent_left > 0 and id != "ferris" else info.special
 
 # Is this still the part of Gnu's headbutt that goes through a hit?
 func unmoved() -> bool:
@@ -915,7 +970,7 @@ func pick(k: String) -> Dictionary:
 		vel = Vector2.ZERO
 		grounded = true
 		air_jump = true
-	if k == "heavy" and info.has("skill") and not info.skill.has("aimed") and not ((info.skill.has("tunnel") or info.skill.has("firm") or info.skill.has("drags")) and not grounded) and (not grounded or absf(buffered_y) <= 0.5) and not (info.skill.has("near") and close_up()) and skill_ready():
+	if k == "heavy" and info.has("skill") and not info.skill.has("aimed") and not ((info.skill.has("tunnel") or info.skill.has("firm") or info.skill.has("drags") or info.skill.has("reels")) and not grounded) and (not grounded or absf(buffered_y) <= 0.5) and not (info.skill.has("near") and close_up()) and skill_ready():
 		return info.flop if info.has("flop") and charges == 0 else info.skill
 	if not grounded:
 		return extra["air_" + k]
@@ -931,15 +986,16 @@ func pick(k: String) -> Dictionary:
 # or she needs something to stand on.
 func close_up() -> bool:
 	var to := foe_at - pos
-	if id == "suzanne" and marker != Vector2.INF and (marker.x - pos.x) * facing > 0.0 and marker.distance_to(pos + Vector2(0, 0.9)) < 1.8:   # her shape is right there
+	var who := Made.whose(self, "skill")
+	if who == "suzanne" and marker != Vector2.INF and (marker.x - pos.x) * facing > 0.0 and marker.distance_to(pos + Vector2(0, 0.9)) < 1.8:   # her shape is right there
 		return true
-	if id == "xue":   # held or not at all: the pointer. A flick is still the dash.
+	if who == "xue":   # held or not at all: the pointer. A flick is still the dash.
 		return grounded and absf(to.x) <= info.skill.near and absf(to.y) <= 1.8 and absf(buffered_y) <= 0.5 and (absf(buffered_x) <= 0.4 or buffered_lean >= FLICK)
-	if id == "emule":   # a donkey always kicks what is this close
+	if who == "emule":   # a donkey always kicks what is this close
 		return absf(to.x) <= info.skill.near and absf(to.y) <= 1.8 and absf(buffered_y) <= 0.5
-	if id == "yumi":   # with a direction it is always the swipe
+	if who == "yumi":   # with a direction it is always the swipe
 		return absf(to.x) <= info.skill.near * bulk() and absf(to.y) <= 1.8 and absf(buffered_y) <= 0.5 and absf(buffered_x) <= 0.4
-	if id == "pidgin":   # away or up is always the wings
+	if who == "pidgin":   # away or up is always the wings
 		return grounded and absf(to.x) <= info.skill.near and absf(to.y) <= 1.5 and absf(buffered_y) <= 0.5 and (absf(buffered_x) <= 0.4 or signf(buffered_x) == signf(to.x))
 	if multi > 0 or absf(to.x) > info.skill.get("near", 0.0) or absf(to.y) > 1.8:
 		return false
@@ -1017,7 +1073,7 @@ func niceness() -> int:
 # Like on a goomba: landing on a head after a stomp is the next stomp. With the button held he does not
 # wait for that, and starts over from the ground too.
 func keep_bouncing(foe: Fighter) -> void:
-	if not (stomping or spam) or charges <= 0 or rolled > 0 or "heavy" in removed or not info.has("skill") or not info.skill.has("pogo"):
+	if not (stomping or spam) or charges <= 0 or rolled > 0 or "heavy" in removed or moved == "heavy" or not info.has("skill") or not info.skill.has("pogo"):
 		return
 	var from := 0
 	if grounded:
@@ -1035,6 +1091,15 @@ func keep_bouncing(foe: Fighter) -> void:
 	if from > 0 and state == "attack":
 		leapt = false
 		frame = move.startup - 2 + from
+
+# Leaps in an arc, a bit to where the stick points. See Geeko.stick for what happens then.
+func run_leap(x: float) -> void:
+	if frame == move.startup:
+		vel = Vector2(facing * 7.5 + x * 2.0, 7.5)
+		grounded = false
+	elif is_active() and (grounded or connected):   # missed, or blocked
+		frame = move.startup + move.active
+		vel.x *= 0.3
 
 # The moving part of Tux's, Xue's and Pidgin's skills. Returns true if the move is over.
 func run_skill(x: float) -> bool:
@@ -1224,6 +1289,8 @@ func run_attack(x: float) -> void:
 		vel.x = move_toward(vel.x, 0, 28.0 * DT)
 	if run_skill(x):
 		return
+	if move.has("sticks"):
+		run_leap(x)
 	if move.has("nice"):
 		run_nice()
 		if is_active() and buffered == "jump":   # out of the slide, and on with that speed
@@ -1253,6 +1320,12 @@ func run_attack(x: float) -> void:
 		if tier > move.tier or (buffered == "light" and move.tier == 1 and frame > move.startup + move.active + (0 if move.has("link") else 3)):
 			start_move(buffered)
 			return
+	if move.has("unwraps") and not connected and lawless == 0 and frame == move.startup + move.active + 6:   # it was None
+		stun = Ferris.PANIC
+		buffered = ""
+		act.emit(self, {"act": "none"})
+		enter("dizzy")
+		return
 	if frame >= move.startup + move.active + move.recovery:
 		enter("free")
 
@@ -1364,17 +1437,16 @@ func take(m: Dictionary, dir: int) -> String:
 	if crashed > 0:
 		restart()
 	# Later hits of a combo do less, so nothing goes on forever.
-	hp = maxi(hp - maxi(1, roundi(m.damage * Exact.power(0.85, combo if not m.has("fresh") else 0) * info.get("frail", 1.0) * flag("hardened", 0.4, 1.5) * (Yumi.DESK_TAKES if desk else 1.0))), 0)
+	hp = maxi(hp - maxi(1, roundi(m.damage * Exact.power(0.85, combo if not m.has("fresh") else 0) * info.get("frail", 1.0) * flag("hardened", 0.4, 1.5) * (Yumi.DESK_TAKES if desk else 1.0) * (Ferris.CRAB_TAKES if crab > 0 else 1.0))), least())
+	if hp == 0:
+		crab = 0
 	combo += 1
 	buffered = ""   # an evade has to be pressed after the hit
-	if root > 0 and hp > 0:   # sudo: hurt, but not moved
-		rig.flash = 0.8
-		return "hit"
 	if unmoved() and hp > 0:
 		poise = 0
 		rig.flash = 0.8
 		return "hit"
-	var push: Vector2 = m.push * info.get("weight", 1.0) * (PAPER_PUSH if flat else 1.0) * (Yumi.DESK_PUSH if desk else 1.0)
+	var push: Vector2 = m.push * info.get("weight", 1.0) * (PAPER_PUSH if flat else 1.0) * (Yumi.DESK_PUSH if desk else 1.0) * (Ferris.CRAB_FLIES if crab > 0 else 1.0)
 	if state == "ult":
 		push = Vector2(maxf(push.x, 3.0), maxf(push.y, 2.5)) * 2.0   # the price of a failed ultimate
 	if rigid > 0:
@@ -1408,7 +1480,7 @@ func undo() -> Vector2:
 	return from
 
 func respawn(damage: int) -> void:
-	hp = maxi(hp - damage, 0)
+	hp = maxi(hp - damage, least())
 	pos = arena.drop_spot(0.0) + Vector2(0, 5)
 	vel = Vector2.ZERO
 	grounded = false
@@ -1422,12 +1494,12 @@ func pace(speed: float, stepped: bool) -> float:
 	return 1.0 - pow(1.0 - speed, 60.0 / PAPER_FPS) if stepped else speed
 
 func draw() -> void:
-	visible = ending == "" and (not dumped or id == "yumi" and cropped)
+	visible = ending == "" and (not dumped or id in ["yumi", "ferris", "geeko"] and cropped)
 	if cropped and dumped and id == "wilber":
 		draw_crop()
-	position = Vector3(pos.x, pos.y, depth)
+	position = Vector3(pos.x, pos.y, depth if stuck == 0 else 0.62)   # stuck on their chest
 	small = maxi(small - 1, 0)
-	scale = scale.lerp(Vector3(1.0, 0.3, 1.0) if rolled > 0 else small_as if small > 0 else (Vector3.ONE * 0.6 if held > 0 else Vector3.ONE * bulk()), 0.25 if small == 0 else 0.45)
+	scale = scale.lerp(Vector3(1.0, 0.3, 1.0) if rolled > 0 else small_as if small > 0 else (Vector3.ONE * 0.6 if held > 0 or stuck > 0 else Vector3.ONE * bulk()), 0.25 if small == 0 else 0.45)
 	rotation.z = clock * 3.0 if held > 0 else 0.0
 	rig.select(held > 0 or marked or rigid > 0 and (rigid > 60 or (rigid / 5) % 2 == 0))
 	if rigid > 0 and state == "hit" and not grounded and not flung:   # tumbles like any other object
@@ -1445,7 +1517,7 @@ func draw() -> void:
 	beat = int(clock * PAPER_FPS)
 	# Turn a little towards the camera so faces stay readable.
 	if fresh:
-		rig.rotation.y = lerp_angle(rig.rotation.y, facing * deg_to_rad(66), pace(0.3, stepped))
+		rig.rotation.y = lerp_angle(rig.rotation.y, facing * deg_to_rad(66 if id != "geeko" else 89), pace(0.3, stepped))
 	rig.cut_out(flat)
 	if flat:   # pressed flat as seen from the front, and that sheet is what turns
 		if looked != facing:
@@ -1514,6 +1586,8 @@ func draw() -> void:
 		draw_floating(stepped)
 	if id == "konqi":
 		draw_konqi(p)
+	if id == "ferris":
+		Ferris.turn(rig, self)
 	draw_heat()
 	var walk := 1.0 if p == "slide" and id == "tux" or p == "gallop" else clampf((vel.length() if depth != 0.0 else absf(vel.x)) / info.speed, 0, 1) if (state == "free" and grounded) or depth != 0.0 else 0.0
 	if fresh or p != shown:   # a new pose never waits, so attacks can be seen coming
@@ -1547,6 +1621,11 @@ func draw() -> void:
 		draw_ascii()
 	if id == "tux" and cropped:
 		draw_panic()
+	if id == "ferris":
+		Ferris.draw(self)
+	if id == "geeko":
+		Geeko.draw(self)
+	Ferris.draw_crab(self, p, walk)
 	shaken = maxi(shaken - 1, 0)
 	if shaken > 0:   # like a window that got a nudge
 		position += Vector3(sin(shaken * 2.6), cos(shaken * 3.4) * 0.5, 0) * 0.16 * minf(shaken / 14.0, 1.0)

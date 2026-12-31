@@ -35,6 +35,14 @@ Gripsgard, under CC BY-SA (https://forums.ubports.com/post/19260). Changes: conv
 chest replaced by a power symbol, and the face redrawn as a display. These shapes are under CC BY-SA too. This game is not
 affiliated with the UBports Foundation or Canonical.
 
+Ferris (Rust) is `characters/ferris.glb`, made from ferris3d by RayMarch (https://github.com/raymarch/ferris3d), under CC0 1.0. The
+character is by Karen Rustad Tölva (https://rustacean.net), CC0 too. Changes: bones for the inverse kinematics removed, one for the
+body added, and the texture made smaller and more orange. This game is not affiliated with the Rust Foundation or the Rust project.
+
+Geeko (openSUSE) is the openSUSE logo, https://github.com/openSUSE/artwork (`logos/official`), made into `characters/geeko.png`: without
+the registered sign, with a white edge, and animated. It is not under a free license: all rights reserved, and Geeko and openSUSE are
+trademarks of SUSE LLC. This game is not affiliated with, or endorsed by, openSUSE or SUSE.
+
 License texts: https://creativecommons.org/licenses/by-sa/3.0/,
 https://www.gnu.org/licenses/gpl-3.0.html
 

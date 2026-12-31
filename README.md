@@ -9,7 +9,7 @@ Built with **Godot 4.8** and models from [SuperTuxKart](https://supertuxkart.net
 > **Status: prototype.** The name is a working title. The gray look and the plain menus are on purpose: moves,
 > fighters and maps come first. Almost all sound effects are switched off for now; the music is on.
 
-- 12 fighters in 9 classes, each with a special and an ultimate that fit who they are
+- 14 fighters in 11 classes, each with a special and an ultimate that fit who they are
 - 7 maps with their own layout and their own way to hurt you
 - Parries, guard breaks, launchers, air attacks, cancels and a stun evade
 - Against the CPU (3 levels), an arcade ladder, two players on one machine or online, and training
@@ -35,6 +35,7 @@ Built with **Godot 4.8** and models from [SuperTuxKart](https://supertuxkart.net
 **Just want to play?** Download the Linux or Windows build from the
 [releases page](https://github.com/meowinknight/kernel-clash/releases/latest), unpack it and run `kernel-clash.x86_64`
 or `kernel-clash.exe`. It needs a 64-bit PC with a graphics card that supports Vulkan. Godot is not needed.
+On Linux it runs natively on Wayland, and on X11 where there is no Wayland. `--display-driver x11` before any other option forces X11.
 
 - **Android:** `kernel-clash-android.apk`, for Android 7 and newer. The phone asks once whether apps from outside the store are
   allowed. The buttons are on the screen, and in menus you tap the rows and the fighters; a gamepad works too.
@@ -191,6 +192,8 @@ back up is the core dump. What the last one of a match leaves on the screen stay
 | **Pidgin** | Pidgin | Ranged | Flap | Smileys | Unread messages or Group chat |
 | **Larry** | Gentoo | Paper | Paper plane | emerge | USE flags |
 | **Yumi** | UBports (Ubuntu Touch) | Convergent | Edge swipe | Convergence | OTA update |
+| **Ferris** | Rust | Borrower | *none:* .unwrap() | Borrow | Rewrite it in Rust |
+| **Geeko** | openSUSE | Sticker | zypper in | Sticker | Tumbleweed |
 
 ### Tux: Rushdown
 
@@ -419,6 +422,27 @@ Flat like Larry, but not paper: the official drawing as clean shapes, and a face
   damage and 20% more speed.
 - **Bricked.** Knocked out, Yumi tries to boot, and then there is only a brick.
 
+### Geeko: Sticker
+
+- **Light:** three licks: `zypper ref`, `zypper up`, `zypper dup`. The last one throws the foe up.
+- **Heavy, zypper in:** the tongue grabs the foe from almost 5 metres away and pulls them in, with time for a follow-up. Up close it is a swing of the tail, `zypper rm`.
+- **Special, Sticker:** he leaps and sticks to the foe for up to 3.5 seconds and slows them down. Light licks (which never knocks out), heavy kicks off, jump lets go. 8 button presses peel him off, and that leaves him open. Can be blocked.
+- **Ultimate, Tumbleweed:** a tumbleweed rolls over the map three times and is bigger each time. It can be jumped over, blocked and parried, and he fights on meanwhile.
+- The print is scraped off as his health goes down. Knocked out, he peels off and curls up.
+
+### Ferris: Borrower
+
+A crab, so he walks sideways.
+
+- **let, let mut, match.** A chain of three light attacks: one claw, the other one, and both.
+- **.unwrap()** The hardest heavy attack there is, with a claw bigger than himself: 17 damage. But if there is nobody in it, it was
+  `None`, and he panics for three quarters of a second. A blocked one is fine.
+- **Borrow.** Hits for 3 and takes the foe's last light, heavy or special out of their hands: they can't use it for 8 seconds. Press
+  special again to use it yourself, once, and it goes back. So: keep it from them, or use it?
+- **Rewrite it in Rust.** The foe becomes a small crab for 5 seconds: slower, easier to hurt, and with `#![forbid(unsafe_code)]`. It
+  can walk, jump, dash, block, and pinch for 2 damage. Can be parried.
+- **thread 'main' panicked.** Knocked out, he runs around with both claws up and ends on his back.
+
 ![Four ultimates: Hackathon, Group chat, Fork bomb and Spill](docs/ultimates.jpg)
 
 ## Frame data
@@ -440,6 +464,8 @@ The game runs at 60 frames per second. **Startup** is the wait before a move can
 | Pidgin | 5.6 | 10.4 | 3 dmg, 7 startup, a shot | no damage, 3 startup | 3 × 4 dmg, 13 startup | 3.8 s |
 | Larry | 5.5 | 11.0 | 5 dmg, 6 startup | 9 dmg, 9 startup | 4 to 22 dmg, 10 startup and the build | 1.8 s |
 | Yumi | 6.0 | 11.6 | 3, 4 and 8 dmg, 4 startup | 9 dmg, 9 startup; the phone 13, 13 startup | 6 dmg when growing, 9 startup | 1.7 s |
+| Ferris | 5.8 | 11.6 | 4, 4 and 8 dmg, 5 startup | 17 dmg, 14 startup, panics if it misses | 3 dmg, 10 startup, then what he borrowed | 2.5 s |
+| Geeko | 5.8 | 11.8 | 4, 3 and 8 dmg, 4 startup | tongue 5 dmg, tail 13 dmg, 13 startup | 3 dmg, 9 startup, then 2 per lick, 8 for the kick | 3.3 s |
 
 A plain light is active for 3 frames and recovers in 10; a plain heavy for 4 and in 20.
 
@@ -485,7 +511,7 @@ Xue and Pidgin have no launcher or sweep, because their skill uses the stick to 
 - **Training.** No time limit, both fighters heal, short cooldowns and a meter that fills by itself. Pause to choose
   what the dummy does.
 
-**The View button** of a gamepad (the small one on the left, or -) fills all your bars in training and gives you sudo.
+**The View button** of a gamepad (the small one on the left, or -) fills all your bars but the health in training and gives you sudo.
 If Wilber has cleared all he can, it brings the map back too. Pressed twice in a row it knocks you out on the spot.
 
 **The training dummy** has three settings, which can be combined:
@@ -510,7 +536,7 @@ If Wilber has cleared all he can, it brings the map back too. Pressed twice in a
 The colour goes away 0.75 seconds after the last stun. The evade is not counted, because a full bar gets out of anything.
 
 **Sudo pickup** is off by default. When it is on, a `sudo` box drops in every 10 to 16 seconds. Whoever touches it is
-root for 5 seconds: double damage, and hits don't move them.
+root for 5 seconds: double damage.
 
 Root also comes with its own ultimate, once per box and without needing the meter: press special while root.
 
@@ -528,6 +554,8 @@ Root also comes with its own ultimate, once per box and without needing the mete
 | **Pidgin** | **Buddy pounce.** For 5 seconds, whenever the foe starts an attack or ultimate, Pidgin pounces on them before it lands. Don't attack, and nothing happens |
 | **Larry** | **emerge -e @world.** After 1.5 seconds another random map takes over, all of it paper, until the round ends. The foe turns into a flat cardboard figure: falls slower and gets knocked further. Both are animated at 12 frames per second there, only for show, and all text is in a comic font. A K.O. there ends in one of 6 ways: torn, shredded, crumpled, burnt, folded into a plane or erased. None comes twice before all were there |
 | **Yumi** | **fastboot flash.** Shoots a USB cable along the ground. Whoever it reaches is stuck in a bootloop: 3 times they are down for half a second, with a moment in between. Cannot be blocked, but jumped over and parried |
+| **Ferris** | **unsafe.** For 6 seconds every hit is undefined behavior, one of five at random: triple damage, an empty meter, evade and guard for the foe, a second hit a moment later, the foe somewhere else on the map, or 5 damage to himself. And unwrapping nothing does not panic |
+| **Geeko** | **snapper rollback.** Takes a snapshot of himself. After 6 seconds he is back at that place. If he would be knocked out before that, he goes back with 1 health instead. It does not heal |
 
 ## Online play
 
@@ -625,6 +653,10 @@ Controls ──> command dictionaries ──> Duel.tick()
 | `scripts/rig.gd` | Poses, and how they are put on a skeleton |
 | `scripts/paper.gd` | Larry: a drawing on anchors instead of a model, with his own poses |
 | `scripts/yumi.gd` | Yumi: flat shapes instead of a model, the display, and the rules of Convergence and the update |
+| `scripts/geeko.gd`, `art/sticker.gdshader` | Geeko: the logo as a sticker that bends, and how it is scraped off |
+| `scripts/made.gd` | Loads homemade fighters |
+| `scripts/prompt.gd` | The small terminal boxes over the fighters |
+| `scripts/ferris.gd` | Ferris: his poses, borrowing, crabs, unsafe, and how he panics |
 | `scripts/paper_end.gd`, `rubble.gd` | The endings of the paper world, and the blocks a package falls apart into |
 | `scripts/updater.gd` | Looks for a newer release and installs it |
 | `scripts/fx.gd` | Effects: flames, smoke, paint, bubbles, bars |
@@ -686,7 +718,16 @@ Floor kinds: `land` has solid sides, `block` stands on something else, `thin` ca
 A flat fighter like Larry needs pictures instead of a model, and `"paper": true` with anchors and layers in
 `characters.json`; see `scripts/paper.gd`.
 
-The select screen is laid out for twelve cards; more need smaller ones (`CARD` in `scripts/app.gd`).
+The select screen puts the cards in rows by itself: up to 24 fit in two (`CARD_ROWS` in `scripts/app.gd`).
+
+### Homemade fighters
+
+A fighter can also be a folder with a `fighter.json`, and a `model.glb` if it does not use the model of one of the others.
+The game reads them when it starts, see `scripts/made.gd`: from `fighters/` in its user folder (on Linux
+`~/.local/share/godot/app_userdata/Kernel Clash/fighters/`), and from `characters/made/` for those that come with the game
+(there the model is called `model.bin`). They are put together from moves, skills, specials and ultimates of the others.
+Those in the user folder can't be picked online, because the other player does not have them.
+`-- --try ID` starts the game in training with that fighter.
 
 ### Adding sounds
 

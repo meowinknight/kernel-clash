@@ -453,7 +453,7 @@ static func updated(d: Duel, f: Fighter) -> void:
 
 # Edge swipe: whoever is hit goes along, and is thrown at the end.
 static func drag(f: Fighter, foe: Fighter) -> void:
-	if f.state != "attack" or not f.move.has("drags") or not f.connected or foe.state != "hit" or foe.root > 0:
+	if f.state != "attack" or not f.move.has("drags") or not f.connected or foe.state != "hit":
 		return
 	if f.is_active():
 		var to := f.pos.x + f.facing * 0.85 * f.bulk()
@@ -559,36 +559,3 @@ static func pose_cable(root: Node3D, long: float, facing: int) -> void:
 	root.get_child(1).position.x = long
 
 # ---- over the fight ----
-
-# How far the update is, above Yumi.
-static func progress(on: Control, top: Vector2, ota: int) -> void:
-	var k := clampf(ota / float(OTA_NEED), 0.0, 1.0)
-	const SIZE := Vector2(196, 50)
-	var at := (top - Vector2(SIZE.x / 2, SIZE.y + 4)).clamp(Vector2(8, 118), on.size - SIZE - Vector2(8, 8)).round()
-	DrKonqi.box(on, Rect2(at + Vector2(2, 3), SIZE), Color(0, 0, 0, 0.3), Color.TRANSPARENT, 9)
-	DrKonqi.box(on, Rect2(at, SIZE), Color(0.98, 0.98, 0.98), Color(0.8, 0.8, 0.8), 9)
-	KDialog.say(on, at + Vector2(12, 21), "Installing" if k > 0.75 else "Downloading", 1.0, Color(0.2, 0.2, 0.2), 14)
-	var text := "%d %%" % int(k * 100)
-	KDialog.say(on, at + Vector2(SIZE.x - 12 - ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x, 21), text, 1.0, Color(0.2, 0.2, 0.2), 14)
-	DrKonqi.box(on, Rect2(at + Vector2(12, 31), Vector2(SIZE.x - 24, 8)), Color(0.85, 0.85, 0.85), Color.TRANSPARENT, 4)
-	DrKonqi.box(on, Rect2(at + Vector2(12, 31), Vector2(maxf((SIZE.x - 24) * k, 8), 8)), ORANGE, Color.TRANSPARENT, 4)
-
-# Whoever got the wrong system: a phone that boots, and boots, and boots.
-static func bootloop(on: Control, top: Vector2, left: int) -> void:
-	const SIZE := Vector2(104, 178)
-	var since := LOOP - left
-	var k := since % LOOP_EVERY
-	var at := (top - Vector2(SIZE.x / 2, SIZE.y - 30)).clamp(Vector2(8, 118), on.size - SIZE - Vector2(8, 8)).round()
-	if k < LOOP_DOWN:
-		at.x += sin(since * 2.0) * maxf(6.0 - k, 0.0)
-	DrKonqi.box(on, Rect2(at, SIZE), Color(0.07, 0.07, 0.08), Color(0.35, 0.35, 0.38), 14)
-	DrKonqi.box(on, Rect2(at + Vector2(6, 14), SIZE - Vector2(12, 28)), Color.BLACK if k < LOOP_DOWN else Color(0.36, 0.12, 0.33), Color.TRANSPARENT, 4)
-	var mid := at + Vector2(SIZE.x / 2, 78)
-	if k < LOOP_DOWN:
-		for i in 10:
-			var a := TAU * i / 10.0
-			on.draw_circle(mid + Vector2(cos(a), sin(a)) * 20, 3.2, Color(ORANGE, 0.15 + 0.85 * fposmod(i / 10.0 - since / 20.0, 1.0)), true, -1, true)
-		KDialog.say(on, at + Vector2(SIZE.x / 2, 128), "Booting", 1.0, Color(0.85, 0.85, 0.85), 13, true)
-		KDialog.say(on, at + Vector2(SIZE.x / 2, 146), "try %d" % (since / LOOP_EVERY + 1), 1.0, Color(0.55, 0.55, 0.55), 12, true)
-	else:
-		KDialog.say(on, mid + Vector2(0, 4), "Welcome", 1.0, Color.WHITE, 15, true)

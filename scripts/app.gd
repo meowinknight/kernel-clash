@@ -3,8 +3,9 @@ extends Node3D
 
 const LEVELS := ["Easy", "Normal", "Hard"]
 const MAPS := Maps.NAMES + ["Random"]
-const CARD := 105
-const CARD_LEFT := -627
+const CARD := Vector2(105, 98)   # on the select screen, with the gap to the next one
+const CARD_ROWS := 2
+const ABOUT := Vector2(286, 420)  # room for the text about a fighter
 
 var stage := Stage.new()
 var cam := Camera3D.new()
@@ -48,7 +49,12 @@ var sheet: Control       # the page of the options that is open
 var asking := {}         # the options wait for a key or button: {who, action, pad}
 var said: Label          # what the last change did
 
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_APPLICATION_FOCUS_OUT]:
+		Controls.entered = what == NOTIFICATION_APPLICATION_FOCUS_IN
+
 func _ready() -> void:
+	Made.load_all()
 	updater.changed.connect(func():
 		if screen == "title":
 			paint_menu()
@@ -80,6 +86,14 @@ func _ready() -> void:
 	for id in Roster.ORDER:
 		faces[id] = portrait(id)
 	show_title()
+	if not Made.problems.is_empty():
+		toast("Left out: " + ", ".join(Made.problems), 660)
+	var args := OS.get_cmdline_user_args()
+	var at := args.find("--try")   # from the fighter forge: straight into training
+	if at >= 0 and at + 1 < args.size() and args[at + 1] in Roster.ORDER:
+		picks[0] = Roster.ORDER.find(args[at + 1])
+		mode = "training"
+		start_match()
 
 # Render a fighter's head once into a texture for cards and the HUD.
 func portrait(id: String) -> Texture2D:
@@ -110,6 +124,9 @@ func portrait(id: String) -> Texture2D:
 		if not rig.paper.long():
 			c.size = 1.2
 			c.position = Vector3(at.x, at.y + rig.paper.body.position.y - 0.02, 5)
+		if id == "geeko":
+			c.size = 1.0
+			c.position = Vector3(at.x + 0.24, at.y - 0.06, 5)
 	v.add_child(c)
 	var we := WorldEnvironment.new()
 	we.environment = Environment.new()
@@ -160,7 +177,7 @@ func stand(i: int, id: String, x: float, turn: float) -> void:
 	add_child(r)
 	r.setup(id)
 	r.set_meta("id", id)
-	r.position.x = x * (0.72 if r.paper and r.paper.long() else 1.0)   # he is long, and there is text next to him
+	r.position.x = x * (0.55 if id == "geeko" else 0.72 if id in ["ferris", "puffy"] or r.paper and r.paper.long() else 1.0)   # they are wide, and there is text next to them
 	r.rotation.y = r.view(turn)
 	models[i] = r
 
@@ -382,21 +399,45 @@ func show_select(new_mode: String) -> void:
 	tags = []
 	infos = []
 	Ui.label(ui, "Choose your fighter", 44, Rect2(-500, 14, 1000, 60))
-	for n in Roster.ORDER.size():
+	for i in 2:
+		picks[i] = mini(picks[i], choice_of() - 1)
+	for n in choice_of():
 		var d: Dictionary = Roster.DATA[Roster.ORDER[n]]
-		var card := Ui.panel(ui, Rect2(CARD_LEFT + n * CARD, -160, CARD - 6, 132), Ui.style(Ui.INK), Vector2(0.5, 1))
+		var card := Ui.panel(ui, card_at(n), Ui.style(Ui.INK), Vector2(0.5, 1))
 		var face := TextureRect.new()
 		face.texture = faces[Roster.ORDER[n]]
 		face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		Ui.place(card, face, Rect2((CARD - 6 - 96) / 2.0, 4, 96, 96), Vector2.ZERO)
-		Ui.label(card, d.name, 17, Rect2(0, 99, CARD - 6, 32), Vector2.ZERO)
+		Ui.place(card, face, Rect2((CARD.x - 6 - 68) / 2.0, 2, 68, 68), Vector2.ZERO)
+		Ui.label(card, d.name, 15, Rect2(0, 68, CARD.x - 6, 24), Vector2.ZERO)
 		cards.append(card)
 	for i in 2:
-		infos.append(Ui.label(ui, "", 16, Rect2(36, 80, 330, 380) if i == 0 else Rect2(-366, 80, 330, 380), Vector2(i, 0),
+		infos.append(Ui.label(ui, "", 16, Rect2(Vector2(36 if i == 0 else -36 - ABOUT.x, 80), ABOUT), Vector2(i, 0),
 			HORIZONTAL_ALIGNMENT_LEFT if i == 0 else HORIZONTAL_ALIGNMENT_RIGHT))
 		infos[i].vertical_alignment = VERTICAL_ALIGNMENT_TOP
-		tags.append(Ui.label(ui, "", 24, Rect2(0, -196, CARD - 6, 34), Vector2(0.5, 1), HORIZONTAL_ALIGNMENT_CENTER, [Color(0.45, 0.8, 1), Color(1, 0.55, 0.5)][i]))
+		tags.append(Ui.label(ui, "", 18, Rect2(0, 0, CARD.x - 14, 24), Vector2(0.5, 1), HORIZONTAL_ALIGNMENT_LEFT if i == 0 else HORIZONTAL_ALIGNMENT_RIGHT, [Color(0.45, 0.8, 1), Color(1, 0.55, 0.5)][i]))
 	paint_select()
+
+# How many fighters there are to choose from. Online only those that everybody has.
+func choice_of() -> int:
+	return Roster.shipped if mode == "online" else Roster.ORDER.size()
+
+# Where a card is, from the middle of the bottom edge: in rows, each of them centred.
+func card_at(n: int) -> Rect2:
+	var all := choice_of()
+	var each := ceili(all / float(CARD_ROWS))
+	var row := n / each
+	var here := mini(all - row * each, each)
+	var wide := minf(CARD.x, 1260.0 / each)   # closer together when there are many
+	return Rect2(Vector2((n % each - here / 2.0) * wide + 3, (row - CARD_ROWS) * CARD.y - 10), Vector2(wide, CARD.y) - Vector2(6, 6))
+
+# The biggest font size with which that text about a fighter is not too long.
+func fitting(text: String) -> int:
+	var font := ThemeDB.fallback_font
+	for size in range(16, 10, -1):
+		var high := font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, ABOUT.x, size).y
+		if high + 3.0 * roundf(high / font.get_height(size)) <= ABOUT.y:   # and the gaps between the lines
+			return size
+	return 10
 
 func paint_select() -> void:
 	for n in cards.size():
@@ -412,14 +453,18 @@ func paint_select() -> void:
 			infos[1].text = ""
 			tags[1].text = ""
 			continue
+		infos[i].text = "%s  %s%s\n%s\n\n" % [full, d.name, "  ✓" if locked[i] else "", d["class"]]
 		var choice: int = ult_picks[i] % d.ults.size()
-		infos[i].text = "%s  %s%s\n%s\n\n%sSpecial: %s\n%s\n\nUltimate: %s\n%s" % [full, d.name, "  ✓" if locked[i] else "", d["class"], "Heavy: %s\n%s\n\n" % [d.skill_name, d.skill_about] if d.has("skill_name") else "", d.special_name, d.about, d.ults[choice][0], d.ults[choice][1]]
+		infos[i].text += "%sSpecial: %s\n%s\n\nUltimate: %s\n%s" % ["Heavy: %s\n%s\n\n" % [d.skill_name, d.skill_about] if d.has("skill_name") else "", d.special_name, d.about, d.ults[choice][0], d.ults[choice][1]]
 		if d.ults.size() > 1:
 			infos[i].text += "\n(%d of %d, up/down to change)" % [choice + 1, d.ults.size()]
-		var together: bool = picks[0] == picks[1]
+		infos[i].add_theme_font_size_override("font_size", fitting(infos[i].text))
 		tags[i].text = who + (" ✓" if locked[i] else "")
-		tags[i].offset_left = CARD_LEFT + picks[i] * CARD + ((-34 if i == 0 else 34) if together else 0)
-		tags[i].offset_right = tags[i].offset_left + CARD - 6
+		var on := card_at(picks[i])   # one in each corner, so both can be on the same card
+		tags[i].offset_left = on.position.x + 4
+		tags[i].offset_right = on.end.x - 4
+		tags[i].offset_top = on.position.y + 1
+		tags[i].offset_bottom = on.position.y + 25
 		stand(i, Roster.ORDER[picks[i]], [-1.5, 1.5][i], [0.5, -0.5][i])
 
 func start_arcade() -> void:
@@ -654,6 +699,7 @@ func slow_motion() -> bool:
 	return duel.slow % 3 != 0
 
 func _exit_tree() -> void:
+	Made.forget()
 	online.close()
 
 func _unhandled_key_input(e: InputEvent) -> void:

@@ -13,7 +13,7 @@ signal failed(why: String)
 signal lost(why: String)
 signal packet(kind: int, body: StreamPeerBuffer)
 
-const VERSION := 8                 # raise it when old and new games can't play together
+const VERSION := 9                 # raise it when old and new games can't play together
 const HOME := "kernel-clash-game/"
 const BROKERS := ["broker.emqx.io", "broker.hivemq.com"]
 const STUN := [["stun.cloudflare.com", 3478], ["stun.l.google.com", 19302]]   # they tell us our public address
@@ -63,7 +63,10 @@ var was_host := false
 
 # Two games only fight if all numbers are the same.
 static func build() -> String:
-	return "%d-%x" % [VERSION, hash(var_to_str(Roster.DATA))]
+	var all := Roster.DATA.duplicate()
+	for id in Roster.mine:   # nobody else has these, and they can't be picked online
+		all.erase(id)
+	return "%d-%x" % [VERSION, hash(var_to_str(all))]
 
 func root() -> String: return HOME + build() + "/"
 func now() -> int: return Time.get_ticks_msec()

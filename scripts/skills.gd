@@ -316,7 +316,7 @@ static func marker(d: Duel, f: Fighter) -> Vector2:
 # What the CPU does with its class. Empty: nothing special right now.
 static func plan(me: Fighter, foe: Fighter, gap: float, toward: float, r: float) -> Dictionary:
 	var level_with := absf(foe.pos.y - me.pos.y) < 1.0
-	match me.id:
+	match Made.whose(me, "skill"):
 		"konqi":
 			if gap < 1.5 and r < 0.3:
 				return {"heavy": true, "y": 0.0}
@@ -364,6 +364,14 @@ static func plan(me: Fighter, foe: Fighter, gap: float, toward: float, r: float)
 				return {"heavy": true, "x": 0.0, "y": 0.0}
 			if gap > 2.0 and gap < 5.0 and level_with and me.grounded and r < 0.35:
 				return {"heavy": true, "x": toward, "y": 0.0}
+		"geeko":
+			if gap < 1.7 and r < 0.3 or gap > 2.0 and gap < 4.8 and level_with and me.grounded and r < 0.4:
+				return {"heavy": true, "y": 0.0}
+		"ferris":   # an unwrap has to hit
+			if gap < 1.5 and level_with and foe.invuln == 0 and (foe.state in ["hit", "dizzy"] or r < 0.15):
+				return {"heavy": true, "y": 0.0}
+			if gap < 1.5:
+				return {"light": true} if r < 0.6 else {"x": -toward}
 		"larry":
 			if gap > 1.6 and gap < 5.0 and r < 0.35 and foe.state != "attack":
 				return {"heavy": true, "y": 0.0}

@@ -62,28 +62,3 @@ static func draw(on: Control, size: Vector2, age: int, blink: int, ends: bool) -
 	on.draw_string(font, at, line + ("█" if (blink / 14) % 2 == 0 or done > 0 and done < TYPES.length() else ""), HORIZONTAL_ALIGNMENT_LEFT, -1, tall, Color.WHITE)
 	if not ends and since > 26 + TYPES.length() * 4 + 14:
 		on.draw_string(font, at + Vector2(0, tall * 1.3), "rebooting...", HORIZONTAL_ALIGNMENT_LEFT, -1, tall, Color.WHITE)
-
-# What a foe under the pledge may still do.
-static func pledge(on: Control, to: Vector2, left: float, broke: String, hot: bool) -> void:
-	const ROWS := [["walk", true], ["block", true], ["light", true], ["jump", false], ["dash", false], ["heavy", false], ["special", false]]
-	const SIZE := Vector2(206, 74)
-	const Z := 1.35
-	var at := Vector2.ZERO
-	on.draw_set_transform((to - Vector2(SIZE.x / 2, SIZE.y) * Z).round(), 0.0, Vector2(Z, Z))
-	DrKonqi.box(on, Rect2(at, SIZE), Color(0.05, 0.05, 0.07, 0.86), Color(1, 0.3, 0.25) if hot else Color(1, 0.9, 0.2), 4)
-	KDialog.say(on, at + Vector2(10, 19), "pledge(\"stdio\", NULL)", 1.0, Color(1, 0.9, 0.2), 13)
-	var x := 10.0
-	var y := 38.0
-	for n in ROWS.size():
-		if n == 3:
-			x = 10.0
-			y = 56.0
-		var ok: bool = ROWS[n][1]
-		var word: String = ("+" if ok else "−") + ROWS[n][0]
-		var c := Color(0.5, 1, 0.5) if ok else Color(1, 0.45, 0.4)
-		if hot and (broke == word.substr(1) or broke == "normal" and word.substr(1) == "special"):
-			c = Color.WHITE
-		KDialog.say(on, at + Vector2(x, y), word, 1.0, c, 12)
-		x += ThemeDB.fallback_font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 9
-	on.draw_rect(Rect2(at + Vector2(10, 64), Vector2((SIZE.x - 20) * left, 3)), Color(1, 0.9, 0.2))
-	on.draw_set_transform(Vector2.ZERO)

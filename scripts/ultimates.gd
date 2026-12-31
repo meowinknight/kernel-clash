@@ -63,6 +63,10 @@ const WALLET_TIME := 360
 const REMOVABLE := ["light", "heavy", "special", "ultimate", "dash", "block"]
 
 static func make(id: String, pick: int) -> Base:
+	var from: Dictionary = Roster.DATA[id].get("from", {})
+	if from.has("ults"):   # put together from others
+		var one: Array = from.ults[pick % from.ults.size()]
+		return make(one[0], int(one[1]))
 	match id:
 		"tux": return Garbage.new() if pick == 1 else Fork.new()
 		"gnu": return Emacs.new() if pick == 1 else Copyleft.new()
@@ -75,10 +79,13 @@ static func make(id: String, pick: int) -> Base:
 		"pidgin": return GroupChat.new() if pick == 1 else Unread.new()
 		"larry": return UseFlags.new()
 		"yumi": return Ota.new()
+		"ferris": return Rewrite.new()
+		"geeko": return Rolling.new()
 	return Tty3.new() if pick == 1 else Shadow.new()
 
 # With sudo everyone who has one does this instead, whichever ultimate they chose.
 static func make_root(id: String) -> Base:
+	id = Roster.DATA[id].get("from", {}).get("root", id)
 	match id:
 		"tux": return Rf.new()
 		"wilber": return Clear.new()
@@ -92,6 +99,8 @@ static func make_root(id: String) -> Base:
 		"pidgin": return Pounce.new()
 		"larry": return World.new()
 		"yumi": return Flash.new()
+		"ferris": return Unsafe.new()
+		"geeko": return Snapshot.new()
 	return null
 
 class Base:
@@ -166,6 +175,68 @@ class Ota extends Base:
 	func run(_cmd: Dictionary) -> void:
 		f.ota = Yumi.OTA_FROM
 		Fx.pop(d, Vector3(f.pos.x, f.pos.y + 2.0 * f.bulk(), 0.6), "Update available", f.info.color)
+		d.sound.emit("bell")
+		finish(4)
+
+	func pose() -> String: return "summon"
+
+# Ferris: the foe has to be rewritten in Rust.
+class Rewrite extends Base:
+	func start() -> void:
+		wind = 26
+		Fx.pop(d, Vector3(f.pos.x, f.pos.y + 1.7, 0.6), "Compiling %s.rs" % foe.id, f.info.color)
+
+	func run(_cmd: Dictionary) -> void:
+		if foe.can_parry():
+			d.parry(foe, f.facing, true)
+			return
+		if foe.invuln == 0 and foe.state != "ko":
+			Ferris.rewrite(d, foe, f.info.color)
+		else:
+			d.sound.emit("fizzle")
+		finish(8)
+
+	func pose() -> String: return "summon"
+
+# And with sudo: the borrow checker looks away.
+class Unsafe extends Base:
+	func start() -> void:
+		wind = 14
+
+	func run(_cmd: Dictionary) -> void:
+		f.lawless = Ferris.UNSAFE
+		Fx.pop(d, Vector3(f.pos.x, f.pos.y + 1.7, 0.6), "unsafe {", Ferris.RED)
+		d.arena.line.emit("ferris: unsafe { /* trust me */ }", Arena.RED)
+		d.shake = maxf(d.shake, 0.25)
+		d.sound.emit("boom")
+		finish(4)
+
+	func pose() -> String: return "summon"
+
+# Geeko: a rolling release. See Geeko.tumble.
+class Rolling extends Base:
+	func start() -> void:
+		wind = 20
+
+	func run(_cmd: Dictionary) -> void:
+		d.add_thing("weed", Geeko.weed(), {"owner": f, "pos": f.pos + Vector2(f.facing * 0.5, 0), "dir": f.facing, "pass": 0, "big": Geeko.WEEDS[0].big, "up": 4.0, "ground": f.pos.y,
+			"done": false, "life": 1200})
+		Geeko.version(d, f, 0)
+		finish(6)
+
+	func pose() -> String: return "summon"
+
+# And with sudo: whatever happens now can be undone. See Geeko.step.
+class Snapshot extends Base:
+	func start() -> void:
+		wind = 14
+
+	func run(_cmd: Dictionary) -> void:
+		f.snap_left = Geeko.SNAP
+		f.snap_pos = f.pos
+		Fx.pop(d, Vector3(f.pos.x, f.pos.y + 1.7, 0.6), "snapper create", f.info.color)
+		d.arena.line.emit("# snapper create --description \"before the fight\"", Arena.GREEN)
+		d.burst(Vector3(f.pos.x, f.pos.y + 0.7, 0.4), Color.WHITE, 24, 1.6)
 		d.sound.emit("bell")
 		finish(4)
 

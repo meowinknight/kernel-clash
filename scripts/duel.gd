@@ -29,7 +29,7 @@ const CROPPED := {"wilber": [Fighter.CROP_GONE, "Plug-in crashed: wilber", "CUT 
 	"puffy": [Fighter.LEAK_GONE, "panic: puffy: out of air", ""], "emule": [Fighter.PARTS_GONE, "emule: 1 part is missing", "INCOMPLETE"],
 	"pidgin": [Fighter.SIGNED_GONE, "pidgin has signed off", "SIGNED OFF"],
 	"yumi": [Yumi.BRICK_GONE, "fastboot: yumi: FAILED (bricked)", "BRICKED"],
-	"tux": [Fighter.PANIC_AT, "Kernel panic - not syncing: Attempted to kill init!", ""], "gnu": [Ascii.GONE, "make: *** [gnu] Error 1", "PLAIN TEXT"]}
+	"tux": [Fighter.PANIC_AT, "Kernel panic - not syncing: Attempted to kill init!", ""], "geeko": [Geeko.GONE, "(1/1) Removing: geeko ... [done]", "PEELED OFF"], "ferris": [Ferris.GONE, "thread 'main' panicked at src/ferris.rs", "PANICKED"], "gnu": [Ascii.GONE, "make: *** [gnu] Error 1", "PLAIN TEXT"]}
 const DUMP_WAIT := 14                 # frames of nothing between the fall and the core dump
 const PROGRAMS := ["gcc", "bash", "sed", "grep", "awk", "tar", "make", "emacs", "ls", "cat", "nano", "wget", "gdb", "diff"]
 const GPL := {"damage": 30, "stun": 45, "push": Vector2(5, 9), "no_meter": true}
@@ -129,7 +129,7 @@ func setup(ids: Array, picks := [0, 0]) -> void:
 func checksum() -> int:
 	var all := [phase, phase_frame, time_left, freeze, wins, rng.state, arena.rng.state, arena.gone, arena.going, arena.crop_in, wall.get("left", 0), wall.get("x", 0.0), recompile, next_map]
 	for f in fighters:
-		all.append([f.pos, f.vel, f.hp, f.guard, f.meter, f.state, f.frame, f.stun, f.facing, f.cooldown, f.evade, f.charges, f.locks, f.pledge, f.mangled, f.root, f.root_ready, f.armed, f.removed, f.rolled, f.pounce, f.crashed, f.multi, f.held, f.use, f.use_on, f.use_left, f.built, f.fork_left, f.poise, f.tools, f.lent, f.lent_left, f.wallet, f.asking, f.password, f.typed, f.stolen, f.lurk, f.behind, f.buried, f.ball_rest, f.school, f.have, f.shared, f.said, f.said_left, f.chosen, f.desk, f.ota, f.renewed, f.looped, f.leaned, f.alpha, f.redo_left, f.rigid, f.bounces, f.echo_left, f.echo_hit, f.hue, f.sticky, f.drawn, f.breath_aim, f.ending, f.queued, f.queue, f.rng.state])
+		all.append([f.pos, f.vel, f.hp, f.guard, f.meter, f.state, f.frame, f.stun, f.facing, f.cooldown, f.evade, f.charges, f.locks, f.pledge, f.mangled, f.root, f.root_ready, f.armed, f.removed, f.rolled, f.pounce, f.crashed, f.multi, f.held, f.use, f.use_on, f.use_left, f.built, f.fork_left, f.poise, f.tools, f.lent, f.lent_left, f.used, f.moved, f.loan, f.loan_left, f.crab, f.lawless, f.race, f.stuck, f.peel, f.lick_wait, f.snap_left, f.snap_pos, f.wallet, f.asking, f.password, f.typed, f.stolen, f.lurk, f.behind, f.buried, f.ball_rest, f.school, f.have, f.shared, f.said, f.said_left, f.chosen, f.desk, f.ota, f.renewed, f.looped, f.leaned, f.alpha, f.redo_left, f.rigid, f.bounces, f.echo_left, f.echo_hit, f.hue, f.sticky, f.drawn, f.breath_aim, f.ending, f.queued, f.queue, f.rng.state])
 	for t in things:
 		all.append([t.kind, t.pos, t.life, t.get("returns", 0), fighters.find(t.owner)])
 	for s in arena.floors:
@@ -241,6 +241,9 @@ func tick(a: Dictionary, b: Dictionary) -> void:
 			f.thud = 0
 		var other := foe_of(f)
 		f.marked = other.id == "suzanne" and other.state == "attack" and other.move.has("box") and other.frame <= other.move.startup and f.state != "ko" and (f.pos.x - other.pos.x) * other.facing > 0.0 and f.pos.distance_to(other.pos) < 2.1
+	for f in fighters:
+		Ferris.step(self, f)
+		Geeko.step(self, f)
 	step_wall()
 	push_apart()
 	step_things()
@@ -257,6 +260,7 @@ func tick(a: Dictionary, b: Dictionary) -> void:
 		resolve_hits()
 		for f in fighters:
 			Yumi.drag(f, foe_of(f))
+			Geeko.reel(f, foe_of(f))
 			step_echo(f)
 	for i in 2:
 		var f: Fighter = fighters[i]
@@ -493,7 +497,7 @@ func beside(f: Fighter, side: int) -> Vector2:
 func push_apart() -> void:
 	var a: Fighter = fighters[0]
 	var b: Fighter = fighters[1]
-	if a.hidden or b.hidden or a.depth != 0.0 or b.depth != 0.0 or a.state in ["ko", "dash"] or b.state in ["ko", "dash"] or [a, b].any(func(f): return f.state == "attack" and f.move.has("through")) or absf(a.pos.y - b.pos.y) > 1.2:
+	if a.stuck > 0 or b.stuck > 0 or a.hidden or b.hidden or a.depth != 0.0 or b.depth != 0.0 or a.state in ["ko", "dash"] or b.state in ["ko", "dash"] or [a, b].any(func(f): return f.state == "attack" and f.move.has("through")) or absf(a.pos.y - b.pos.y) > 1.2:
 		return
 	var gap := b.pos.x - a.pos.x
 	var overlap := Fighter.HALF_WIDTH * 2 - absf(gap)
@@ -519,12 +523,18 @@ func resolve_hits() -> void:
 			l[0].connected = true
 		if what in ["hit", "break"] and l[2].has("swap"):
 			swap(l[0], l[1])
+		if what in ["hit", "break"] and l[2].has("borrows"):
+			Ferris.borrow(self, l[0], l[1])
+		if what in ["hit", "break"] and l[2].has("reels"):
+			Geeko.caught(self, l[0], l[1])
+		if what in ["hit", "break"] and l[2].has("sticks"):
+			Geeko.stick(self, l[0], l[1])
 		if what in ["hit", "break"] and l[0].fork_left > 0:
 			Ultimates.fork(self, l[0])
 
 # sed 's/you/me/'
 func swap(f: Fighter, foe: Fighter) -> void:
-	if f.state != "attack" or foe.hp == 0 or foe.root > 0 or foe.depth != 0.0 or foe.hidden:
+	if f.state != "attack" or foe.hp == 0 or foe.depth != 0.0 or foe.hidden:
 		return
 	var at := f.pos
 	f.pos = foe.pos
@@ -543,7 +553,7 @@ const STOLEN := 36
 
 func steal(f: Fighter, tell := true) -> void:
 	var foe := foe_of(f)
-	if foe.hp == 0 or foe.root > 0:
+	if foe.hp == 0:
 		return
 	foe.stolen = STOLEN
 	if tell:
@@ -585,6 +595,12 @@ func strike(victim: Fighter, m: Dictionary, dir: int, unblockable := false, dire
 	if hurt != 1.0 and m.damage > 0:
 		m = m.duplicate()
 		m.damage = maxi(1, roundi(m.damage * hurt))
+	var odd := -1
+	if direct and foe_of(victim).lawless > 0 and victim.invuln == 0:
+		odd = rng.randi() % Ferris.SAID.size()
+		if odd == 0:
+			m = m.duplicate()
+			m.damage *= 3
 	var performing := victim.state == "ult"
 	var cut_off: bool = direct and m.has("interjects") and victim.state in ["attack", "ult"]
 	if cut_off:
@@ -608,7 +624,7 @@ func strike(victim: Fighter, m: Dictionary, dir: int, unblockable := false, dire
 		Fx.pop(self, Vector3(victim.pos.x + randf_range(-0.25, 0.25), victim.pos.y + 1.5, 0.6), m.says, foe_of(victim).info.color)
 	if m.has("letter"):
 		Fx.letter(self, Vector3(victim.pos.x, victim.pos.y + 1.1, 0.7), m.letter, dir)
-	if m.has("effect") and result in ["hit", "break"] and victim.root == 0:
+	if m.has("effect") and result in ["hit", "break"]:
 		victim.wobble = 34 if m.effect == "wobble" else 0
 		victim.lamp = 40 if m.effect == "lamp" else 0
 		var hitter := foe_of(victim)
@@ -640,6 +656,8 @@ func strike(victim: Fighter, m: Dictionary, dir: int, unblockable := false, dire
 	if cut_off and result in ["hit", "break"]:
 		var who := foe_of(victim)
 		Fx.pop(self, Vector3(who.pos.x, who.pos.y + 2.2, 0.6), "I'd just like to interject", who.info.color)
+	if odd >= 0 and result in ["hit", "break"]:
+		Ferris.undefined(self, foe_of(victim), victim, odd)
 	if result in ["hit", "break"]:
 		Yumi.disturbed(self, victim, m)
 		if foe_of(victim).ota > 0 and not map_turn:
@@ -855,7 +873,7 @@ func step_wall() -> void:
 		foe.pos.x = edge
 		foe.vel.x = 0.0
 	for t in things:
-		if t.owner == foe and t.kind in ["lob", "program", "runner", "fork", "message", "ping", "homing", "glyph", "prim", "shape", "package", "fish", "file", "disc", "folder", "buddy", "cry"] and not t.get("held", false) and t.get("delay", 0) <= 0 and (t.pos.x - wall.x) * wall.side < 0:
+		if t.owner == foe and t.kind in ["lob", "program", "runner", "fork", "message", "ping", "homing", "glyph", "prim", "shape", "package", "fish", "file", "disc", "folder", "buddy", "cry", "weed"] and not t.get("held", false) and t.get("delay", 0) <= 0 and (t.pos.x - wall.x) * wall.side < 0:
 			t.life = 0
 			burst(Vector3(wall.x, t.pos.y, 0.3), Color(1, 0.6, 0.2), 8, 0.8)
 
@@ -1000,6 +1018,19 @@ func perform(f: Fighter, m: Dictionary) -> void:
 		"gone":
 			say(f, "No such file")
 			sound.emit("error")
+		"moved":
+			say(f, "E0382")
+			sound.emit("error")
+		"forbidden":
+			say(f, "forbid(unsafe_code)")
+			sound.emit("error")
+		"none":
+			f.panicking = true
+			Fx.pop(self, Vector3(f.pos.x, f.pos.y + 1.7, 0.6), "panicked at None", Ferris.RED)
+			sound.emit("error")
+		"drop":
+			Fx.pop(self, Vector3(f.pos.x, f.pos.y + 1.7, 0.6), "*x = " + Ferris.path(foe, f.loan), f.info.color)
+			Ferris.give_back(self, f)
 		"evade":
 			say(f, "EVADE")
 			sound.emit("whoosh")
@@ -1048,6 +1079,7 @@ func step_things() -> void:
 		if t.has("on") and not t.on.on:   # what it was lying on is gone
 			t.life = 0
 		match t.kind:
+			"weed": Geeko.tumble(self, t)
 			"lob":
 				t.vel.y -= 22.0 * Fighter.DT
 				t.pos += t.vel * Fighter.DT
@@ -1186,6 +1218,8 @@ func step_things() -> void:
 		for q in things:   # a row of fish is about to be here: 1 low, 2 high
 			if q.kind == "fish" and q.owner != f and not q.team.done and (f.pos.x - q.pos.x) * q.dir > 0.0 and absf(f.pos.x - q.pos.x) < 2.7:
 				f.fish = 1 if q.team.low else 2
+			elif q.kind == "weed" and q.owner != f and (f.pos.x - q.pos.x) * q.dir > 0.0 and absf(f.pos.x - q.pos.x) < q.big + 1.6:   # over that too
+				f.fish = 1
 		f.incoming = things.any(func(q): return q.owner != f and q.kind in ["runner", "fork", "program", "message", "ping", "homing", "prim", "package", "file", "folder"] and q.get("vel", Vector2.ONE) != Vector2.ZERO and absf(q.pos.x - f.pos.x) < 2.6)
 		f.tools = things.filter(func(q): return q.kind == "program" and q.owner == f and q.get("lying", false) and q.life > 0).size()
 		f.orbit = things.filter(func(q): return q.kind == "glyph" and q.owner == f and q.held and q.life > 0).size()
@@ -1286,14 +1320,14 @@ func present() -> void:
 			f.draw()
 		var full := f.evade / float(Fighter.EVADE_TIME)
 		for q in bars[i]:
-			q.visible = not f.hidden and f.rig.faded != 1 and f.depth == 0.0 and f.state not in ["ko", "win"]
+			q.visible = f.stuck == 0 and not f.hidden and f.rig.faded != 1 and f.depth == 0.0 and f.state not in ["ko", "win"]
 			q.position = Vector3(f.pos.x, f.pos.y - 0.2, 0.5)
 		bars[i][0].scale = Vector3(1.06, 0.15, 1)
 		bars[i][1].scale = Vector3(maxf(full, 0.001), 0.09, 1)
 		bars[i][1].position.x -= (1.0 - full) / 2
 		var glow := full >= 1.0 and (not f.can_evade() or int(clock * 12) % 2 == 0)   # blinks when it would help now
 		bars[i][1].material_override.albedo_color = Color(0.3, 1, 0.5) if glow else (Color.WHITE if full >= 1.0 else Color(0.6, 0.6, 0.6))
-		notes[i].visible = f.pledge > 0 or f.root > 0 or f.mangled > 0 or f.armed > 0 or f.rolled > 0 or f.pounce > 0 or f.queued > 0 or f.multi > 0 or f.held > 0 or f.use_left > 0 or (recompile > 0 and f.id == "larry") or f.lent_left > 0 or f.rigid > 0 or f.redo_left > 0 or f.state == "attack" and f.move.has("nice") and f.frame < f.move.startup and f.built > 0
+		notes[i].visible = f.pledge > 0 or f.root > 0 or f.mangled > 0 or f.armed > 0 or f.rolled > 0 or f.pounce > 0 or f.queued > 0 or f.multi > 0 or f.held > 0 or f.use_left > 0 or (recompile > 0 and f.id == "larry") or f.lent_left > 0 and f.id == "gnu" or f.rigid > 0 or f.redo_left > 0 or f.state == "attack" and f.move.has("nice") and f.frame < f.move.startup and f.built > 0
 		notes[i].visible = notes[i].visible and f.rig.faded != 1
 		if notes[i].visible:
 			notes[i].text = "nice -%d" % f.niceness()   # whatever comes below is more important
@@ -1304,7 +1338,7 @@ func present() -> void:
 		if f.rigid > 0:
 			notes[i].text = "Rigid body  %d" % ceili(f.rigid / 60.0)
 			notes[i].modulate = foe_of(f).info.color
-		if f.lent_left > 0 and not (f.state == "attack" and f.move.has("nice") and f.frame < f.move.startup and f.built > 0):
+		if f.lent_left > 0 and f.id == "gnu" and not (f.state == "attack" and f.move.has("nice") and f.frame < f.move.startup and f.built > 0):
 			notes[i].text = "GPL: %s  %d" % [Roster.DATA[f.lent].special_name, ceili(f.lent_left / 60.0)]
 			notes[i].modulate = f.info.color
 			notes[i].position = Vector3(f.pos.x, f.pos.y + 2.15, 0.3)

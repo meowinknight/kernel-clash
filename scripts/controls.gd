@@ -60,7 +60,7 @@ func swallow() -> void:
 func pad() -> int:
 	if forced_pad >= 0:
 		return forced_pad
-	if not DisplayServer.window_is_focused():   # gamepads reach every window, also a second copy of the game
+	if not in_front():   # gamepads reach every window, also a second copy of the game
 		return -1
 	var pads := Input.get_connected_joypads()
 	return pads[slot] if slot < pads.size() else -1
@@ -72,6 +72,12 @@ func glyph(action: String) -> String:
 # The same in full: the first gamepad button for it, or the key.
 func named(action: String) -> String:
 	return pad_name(action).get_slice(" / ", 0) if pad() >= 0 else key_name(keys[slot][action])
+
+# Is the window of the game the active one? On Wayland window_is_focused() can be wrong, but the events are right.
+static var entered := false
+
+static func in_front() -> bool:
+	return entered if DisplayServer.get_name() == "Wayland" else DisplayServer.window_is_focused()
 
 static func reset() -> void:
 	keys = KEYS.duplicate(true)
@@ -300,9 +306,13 @@ func think(me: Fighter, foe: Fighter, danger: Array) -> Dictionary:
 		var goal := me.arena.nearest(me.pos + Vector2(me.vel.x * 0.3, 0))
 		if me.id == "kiki" and me.vel.y < -2.0 and not me.air_jump and not me.drawn and "heavy" not in me.removed:   # paints herself something to stand on
 			return {"x": signf(goal.x - me.pos.x), "y": 0.0, "heavy": true}
-		if me.vel.y < -1.0 and not me.air_jump and me.charges > 0 and me.info.skill.has("fly"):
+		if me.vel.y < -1.0 and not me.air_jump and me.charges > 0 and me.info.get("skill", {}).has("fly"):
 			return {"x": signf(goal.x - me.pos.x), "y": 1.0, "heavy": true}
 		return {"x": signf(goal.x - me.pos.x), "jump": me.vel.y < -1.0 and me.air_jump}
+	if me.stuck > 0:   # licks, and kicks off before it is peeled off
+		return {"heavy": true} if me.peel >= Geeko.PEELS - 2 or me.stuck < 20 else {"light": rng.randf() < 0.15}
+	if foe.stuck > 0:
+		return {"light": rng.randf() < [0.06, 0.1, 0.15][level], "x": signf(me.arena.nearest(me.pos, 1.0).x - me.pos.x)}
 	if me.state == "ult":
 		return me.ult.bot(rng, level) if me.ult else {}
 	if me.arena.going >= 0 and rng.randf() < [0.5, 0.8, 1.0][level]:   # out of Wilber's selection
@@ -330,6 +340,10 @@ func think(me: Fighter, foe: Fighter, danger: Array) -> Dictionary:
 			cook = rng.randi_range(5, Fighter.BIGGEST)
 		var under := me.arena.top_at(me.pos.x + me.vel.x * 0.35, me.pos.y) != Arena.NONE
 		return {"hold": me.built < cook, "x": toward if under else signf(me.arena.nearest(me.pos).x - me.pos.x)}
+	if me.crab > 0 and me.state == "free":   # small, and nearly harmless
+		if gap < 0.9 and rng.randf() < 0.1:
+			return {"light": true}
+		return {"block": true} if gap < 2.0 and foe.state == "attack" and rng.randf() < lv[2] else {"x": -toward if absf(me.pos.x) < 5.0 else toward, "jump": rng.randf() < 0.03}
 	if me.fish == 1 and me.grounded and rng.randf() < [0.05, 0.12, 0.25][level]:   # over the low ones
 		return {"jump": true, "x": toward * 0.5}
 	if me.fish == 2 and me.grounded and rng.randf() < [0.3, 0.7, 0.95][level]:   # and not into the high ones
@@ -425,9 +439,9 @@ func think(me: Fighter, foe: Fighter, danger: Array) -> Dictionary:
 	return plan
 
 func wants_special(me: Fighter, foe: Fighter, gap: float) -> bool:
-	if "special" in me.removed:
+	if "special" in me.removed or me.moved == "special":
 		return false
-	match me.lent if me.lent_left > 0 else me.id:
+	match me.lent if me.lent_left > 0 and me.id != "ferris" else Made.whose(me, "special"):
 		"gnu": return gap > 1.8 and me.tools == 0
 		"konqi": return gap < 2.8 and foe.pos.y - me.pos.y < 2.0
 		"tux": return gap < 4.5 and gap > 1.0
@@ -438,5 +452,7 @@ func wants_special(me: Fighter, foe: Fighter, gap: float) -> bool:
 		"puffy": return gap < 5.0
 		"emule": return Files.count(me) >= [2, 3, 4][level] and gap > 1.3 and gap < 7.0
 		"pidgin": return gap > 1.5
+		"geeko": return gap > 0.8 and gap < 3.6 and foe.state != "attack"
+		"ferris": return gap < 2.0 or me.loan == "special" and gap < 5.0
 		"yumi": return gap < 1.7 and foe.state != "attack" if not me.desk else gap > 4.0
 	return gap > 1.5 and gap < 6.0
